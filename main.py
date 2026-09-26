@@ -1,5 +1,16 @@
+import io_manager as io
+import ai_manager as ai
+import logic_manager as logic
+import data_manager as data
+
 def main():
-    print("hello world")
+    record = io.collect_input()
+    listings = data.load(data.CAROUSELL_LISTINGS)
+
+    record = ai.enrich(record, listings)
+    record = logic.evaluate(record)
+    data.save(record)
+    io.display(record)
 
 if __name__ == "__main__":
     main()
