@@ -8,7 +8,7 @@ def main():
 
     io.print_json(user_input)
 
-    listings = data.load_listings()
+    listings = data.load_listings()[45:55]
 
     io.print_json(listings[0])
 
