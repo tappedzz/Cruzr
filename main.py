@@ -8,7 +8,7 @@ def main():
 
     io.print_json(user_input)
 
-    listings = data.load(data.CAROUSELL_LISTINGS)
+    listings = data.load_listings()
 
     io.print_json(listings[0])
 

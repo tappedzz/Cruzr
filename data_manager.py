@@ -1,4 +1,6 @@
 import json
+import hashlib
+from schemas import PLATFORM_FIELD_MAP
 
 DATA_FILE = "data/output/results.json"
 CAROUSELL_LISTINGS = "data/carousell_listings.json"
@@ -15,5 +17,57 @@ def save(record, path=DATA_FILE):
     raise NotImplementedError  # TODO
 
 
+def load_listings():
+    carousell_listings = load(CAROUSELL_LISTINGS)
+    sgcarmart_listings = load(SGCARMART_LISTINGS)
+    carousell_listings = normalize_listings(carousell_listings, "carousell")
+    sgcarmart_listings = normalize_listings(sgcarmart_listings, "sgcarmart")
+    listings = carousell_listings + sgcarmart_listings
+    return listings
+
 def query(listings, filter_fn):
     raise NotImplementedError  # TODO
+
+def normalize_listings(raw_listings, platform):
+    listings = []
+    for raw in raw_listings:
+        listing = _normalize_listing(raw, platform)
+        listings.append(listing)
+    return listings
+
+def _normalize_listing(raw, platform):
+    """
+    Raw web scraped carousell/sgcarmart listings get normalized
+    to fit the LISTING_SCHEMA shape
+    """
+    mapping = PLATFORM_FIELD_MAP[platform]
+    # TODO: concatenate features and accessories into description
+    # if the platform is sgcarmart
+    listing = {key: raw.get(key) for key in [
+        "make", "model", "transmission", "description", "url"
+    ]}
+    listing["platform"] = platform
+    listing["id"] = _get_id(raw.get("url"))
+    listing["title"] = raw.get(mapping["title"])
+    listing["car_type"] = raw.get(mapping["car_type"]) if mapping["car_type"] else None
+    listing["price"] = _to_number(raw.get(mapping["price"]))
+    listing["mileage_km"] = _to_number(raw.get(mapping["mileage_km"]))                         
+    listing["age_years"] = _parse_age_years(raw, platform)       
+    listing["coe_left_months"] = _parse_coe_months(raw.get(mapping["coe_left_months"]))             
+    listing["depreciation_yr"] = _to_number(raw.get(mapping["depreciation_yr"])) 
+    listing["owners"] = _to_number(raw.get(mapping["owners"]))
+    listing["fuel_type"] = raw.get(mapping["fuel_type"])
+
+    return listing
+
+def _get_id(url):
+    return int(hashlib.md5(url.strip().encode("utf-8")).hexdigest()[:16], 16)
+
+def _to_number(text):
+    pass # TODO
+
+def _parse_age_years(raw, platform):
+    pass # TODO
+
+def _parse_coe_months(text):
+    pass # TODO

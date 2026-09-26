@@ -26,12 +26,12 @@ USER_INPUT_SCHEMA = {
 
 # Scraped data from carousell and sgcarmart have different fields
 # We take what we require and normalize the data
-# Unique key: platform + id
+# Unique key: hash(url) and url is preserved to link back to the raw data
 # Removed contacts, dealer info, likes count, last bump, etc...
-# These can be retrieved from the original data by the id.
 LISTING_SCHEMA = {
     "platform":  {"type": str,   "required": True, "choices": ["sgcarmart", "carousell"]},
     "id":        {"type": int,   "required": True},
+    "url":       {"type": str,   "required": True},
     "title":     {"type": str,   "required": True},
     "make":      {"type": str,   "required": True},
     "model":     {"type": str,   "required": True},
@@ -41,7 +41,6 @@ LISTING_SCHEMA = {
     "age_years": {"type": float, "required": False, "min": 0},
     "coe_left_months": {"type": int, "required": False, "min": 0},
     "depreciation_yr": {"type": float, "required": False, "min": 0},
-    "monthly_installment": {"type": float, "required": False, "min": 0},
     "owners":    {"type": int,   "required": False, "min": 0},
     "transmission": {"type": str, "required": False},
     "fuel_type": {"type": str,   "required": False},
@@ -53,7 +52,6 @@ LISTING_SCHEMA = {
 
 PLATFORM_FIELD_MAP = {
     "sgcarmart": {
-        "id":        "url",            # extract trailing id from the url
         "title":     "car_model",
         "car_type": "type_of_vehicle",
         "price":     "price",          # "$47,800" -> 47800.0
@@ -62,11 +60,11 @@ PLATFORM_FIELD_MAP = {
         "coe_left_months": "coe_left", # "2yrs 3mths 4days COE left" -> 27
         "depreciation_yr": "depreciation",  # "$18,120 /yr" -> 18120.0
         "owners":    "no_of_owners",
-        # direct copies: make, model, transmission, fuel_type, description,
+        "fuel_type": "fuel_type",
+        # direct copies: make, model, transmission, description,
         #                features, accessories
     },
     "carousell": {
-        "id":        "listing_id",
         "title":     "title",
         "car_type": None,              # can be derived by AI with title/make/model
         "price":     "price_value",    # "179988.00" -> 179988.0
