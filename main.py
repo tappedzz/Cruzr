@@ -5,6 +5,9 @@ import data_manager as data
 
 def main():
     record = io.collect_input()
+
+    print(record)
+
     listings = data.load(data.CAROUSELL_LISTINGS)
 
     record = ai.enrich(record, listings)

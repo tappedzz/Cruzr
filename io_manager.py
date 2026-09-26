@@ -1,3 +1,11 @@
+import schemas
+
+
+def print_banner():
+    # TODO: Come up with app name and use
+    # https://patorjk.com/software/taag/
+    raise NotImplementedError  # TODO
+
 
 def collect_input():
     """Prompt the user for what car they want (free text), validate, re-prompt
@@ -5,8 +13,29 @@ def collect_input():
 
     # TODO: Are we doing fully free text input or have typed inputs
     # like budget (integer range)
+    # Suggestion: we let user make choices, like car type, budget
+    # then the last input is free text for any other user preferences
+    record = {}
 
-    raise NotImplementedError  # TODO
+    for field_name, spec in schemas.USER_INPUT_SCHEMA.items():
+        while True:
+            try:
+                raw = input(spec["prompt"] + "\n")
+                value = validate_input(raw, spec)
+
+            except ValueError as e:
+                print(e)
+                continue
+
+            record[field_name] = value
+            break
+
+    return record
+
+def validate_input(raw, spec):
+    # TODO: Proper input validation
+    value = spec["type"](raw)
+    return value
 
 
 def display(record):
