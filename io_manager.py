@@ -1,4 +1,5 @@
 import schemas
+import json
 
 
 def print_banner():
@@ -41,3 +42,8 @@ def validate_input(raw, spec):
 def display(record):
     """Print the recommendations after AI + Business Logic filters"""
     raise NotImplementedError  # TODO
+
+
+def print_json(c):
+    """Pretty print json for debugging"""
+    print(json.dumps(c, indent=4))

@@ -24,3 +24,6 @@ USER_INPUT_SCHEMA = {
 }
 # Example of what collect_input() returns:
 # {"car_type": "SUV", "budget": 80000.0}
+
+
+
