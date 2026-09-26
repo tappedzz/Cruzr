@@ -6,6 +6,7 @@ import json
 load_dotenv()
 API_KEY = os.getenv("OPENROUTER_API_KEY")
 MODEL = "openrouter/free"
+MAX_ATTEMPTS = 5
 
 BASE_PROMPT = "Recommend 1 to 5 cars from the available listings " \
               "that best matches the users preferences.\n"
@@ -26,25 +27,31 @@ def build_prompt(user_input, listings):
 
 
 def call_api(prompt):
-    response = requests.post(
-        url="https://openrouter.ai/api/v1/chat/completions",
-        headers={
-            "Authorization": f"Bearer {API_KEY}",
-            "Content-Type": "application/json",
-        },
-        data=json.dumps({
-            "model": MODEL,
-            "messages": [
-                {
-                    "role": "user",
-                    "content": prompt
-                }
-            ],
-            "reasoning": {"enabled": False}
-        })
-    )
-    response = response.json()
-    response = response['choices'][0]['message']['content']
+    for _ in range(MAX_ATTEMPTS):
+        try:
+            response = requests.post(
+                url="https://openrouter.ai/api/v1/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {API_KEY}",
+                    "Content-Type": "application/json",
+                },
+                data=json.dumps({
+                    "model": MODEL,
+                    "messages": [
+                        {
+                            "role": "user",
+                            "content": prompt
+                        }
+                    ],
+                    "reasoning": {"enabled": False}
+                })
+            )
+            response = response.json()
+            response = response['choices'][0]['message']['content']
+        except:
+            # TODO proper error handling
+            print("[Error] Trying again...")
+            continue
     return response
 
 
@@ -59,7 +66,6 @@ def validate_response(data):
 def enrich(user_input, listings):
 
     prompt = build_prompt(user_input, listings)
-    print(prompt)
     response = call_api(prompt)
 
     print(response)

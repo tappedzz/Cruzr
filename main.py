@@ -6,11 +6,11 @@ import data_manager as data
 def main():
     user_input = io.collect_input()
 
-    io.print_json(user_input)
+    # io.print_json(user_input)
 
     listings = data.load_listings()[45:55]
 
-    io.print_json(listings[0])
+    # io.print_json(listings[0])
 
     ai_response = ai.enrich(user_input, listings)
     record = logic.evaluate(ai_response)
