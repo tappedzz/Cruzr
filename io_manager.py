@@ -13,7 +13,7 @@ def collect_input():
     on bad input, return a clean typed dict."""
 
   
-
+    
     
     # TODO: Are we doing fully free text input or have typed inputs
     # like budget (integer range)
@@ -24,7 +24,12 @@ def collect_input():
     for field_name, spec in schemas.USER_INPUT_SCHEMA.items():
         while True:
             try:
-                raw = input("\n" + spec["prompt"] + "\n")
+                print("\n" + spec["prompt"])
+                choices = spec.get("choices")
+                if choices:
+                    for choice, value in choices.items():
+                        print(f"\n{choice}) {value}")
+                raw = input()
                 value = validate_input(raw, spec)
 
             except ValueError as e:
@@ -37,13 +42,24 @@ def collect_input():
     return record
 
 def validate_input(raw, spec):
+    car_types = ('sedan','coupe','sports car','mpv','suv','hatchback','station wagon','convertible')
     # TODO: Proper input validation
     value = spec["type"](raw) # test for value type
 
-    length = spec.get("len")
+    length = spec.get("len") # test for MCQs
     if length:
         if raw.upper() not in ['A','B','C']:
             raise ValueError(f"Invalid choice '{raw}', Please enter A, B or C.")
+
+    multi_choice = spec.get("multi-choice") #string to list for multi-choice questions
+    if multi_choice:
+        value = [x.strip().lower() for x in value.split(",")]
+
+    #specifically for car_type
+    check_car = spec.get("car_type")
+    if check_car:
+        if not set(value).issubset(car_types):
+            raise ValueError(f"Invalid Car Type '{value}'. Please select existing cars type")
 
     return value
 
@@ -59,4 +75,4 @@ def print_json(c):
 
 
 if __name__ == "__main__":
-    collect_input()
+    print(collect_input())
