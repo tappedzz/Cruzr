@@ -46,13 +46,18 @@ def validate_input(raw, spec):
     # TODO: Proper input validation
     value = spec["type"](raw) # test for value type
 
-    length = spec.get("len") # test for MCQs
+    # test for MCQs
+    length = spec.get("len") 
     if length:
         if raw.upper() not in ['A','B','C']:
             raise ValueError(f"Invalid choice '{raw}', Please enter A, B or C.")
-
-    multi_choice = spec.get("multi-choice") #string to list for multi-choice questions
-    if multi_choice:
+        else:
+            value = spec["choices"][raw.upper()]
+            return value
+    
+    #string to list for multi-select questions
+    multi_select = spec.get("multi-choice") 
+    if multi_select:
         value = [x.strip().lower() for x in value.split(",")]
 
     #specifically for car_type
