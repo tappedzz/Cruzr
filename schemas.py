@@ -9,7 +9,7 @@ Define the boundary so we know what each module expects from another
 USER_INPUT_SCHEMA = {
     "car_type": {
         "prompt": "What type of car are you looking for? (e.g. SUV, sedan, hatchback)",
-        "type": str, # TODO: change free-text to predefined options
+        "type": str, # TODO: change free-text to predefined options, can change into multiple options
     },
     "budget": {
         "prompt": "What is your maximum budget in SGD? (e.g. 50000)",
@@ -17,10 +17,62 @@ USER_INPUT_SCHEMA = {
         "min": 1,
         "max": 10_000_000,
     },
+    "fuel_economy":{
+        "prompt": "What is your primary fuel economy preference?" \
+            "\nA) High efficiency (35+ MPG / 6.7 L/100km or better) — prioritizing lower fuel costs and environmental impact " \
+            "\nB) Moderate efficiency (25-35 MPG / 8-9.4 L/100km) — balancing fuel economy with performance and features " \
+            "\nC) Standard efficiency (under 25 MPG / over 9.4 L/100km) — prioritizing other factors such as power, size, or capability over fuel economy\n",
+        "type": str
+    },
+    "seater": {
+        "prompt": "How many seater do you prefer?" \
+            "\nA) Compact (5-seater) " \
+            "\nB) Mid-size (7-seater) " \
+            "\nC) Large (8+ seater)\n",
+        "type": str
+    },
+    "transmission": {
+        "prompt": "What type of transmission do you prefer?" \
+            "\nA) Automatic transmission " \
+            "\nB) Manual transmission " \
+            "\nC) No preference / either is acceptable\n",
+        "type": str
+    },
+    "manufacturing_year": {
+        "prompt": "What is the minimum car manufacturing year you would consider?" \
+            "\nA) Recent models only (2022 and newer) " \
+            "\nB) Mid-range years (2018-2021) " \
+            "\nC) Older models acceptable (2015 and older)\n",
+        "type": str
+    },
+
+    "coe": {
+        "prompt": "What is your preference regarding remaining COE?" \
+            "\nA) High remaining COE (7+ years remaining) " \
+            "\nB) Moderate remaining COE (4-7 years remaining) " \
+            "\nC) Any remaining COE is acceptable (less than 4 years)\n",
+        "type": str
+    },
+
+    "fuel_economy": {
+        "prompt": "What is your primary fuel economy preference?" \
+            "\nA) High efficiency (35+ MPG / 6.7 L/100km or better) — prioritizing lower fuel costs and environmental impact " \
+            "\nB) Moderate efficiency (25-35 MPG / 8-9.4 L/100km) — balancing fuel economy with performance and features " \
+            "\nC) Standard efficiency (under 25 MPG / over 9.4 L/100km) — prioritizing other factors such as power, size, or capability over fuel economy\n",
+        "type": str
+    },
+
+    "other_preferences": {
+        "prompt": "Do you have any other preferences or specific requirements?" \
+            "\nA) Yes, I have specific additional requirements (please specify) " \
+            "\nB) Minor preferences, but flexible on most features " \
+            "\nC) No other specific preferences\n",
+        "type": str
+    },
     "preferences": {
-        "prompt": "Any other preferences?",
-        "type": str,
-    }
+            "prompt": "Any other preferences?",
+            "type": str,
+        },
 }
 
 

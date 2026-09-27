@@ -12,6 +12,9 @@ def collect_input():
     """Prompt the user for what car they want (free text), validate, re-prompt
     on bad input, return a clean typed dict."""
 
+  
+
+    
     # TODO: Are we doing fully free text input or have typed inputs
     # like budget (integer range)
     # Suggestion: we let user make choices, like car type, budget
@@ -47,3 +50,7 @@ def display(record):
 def print_json(c):
     """Pretty print json for debugging"""
     print(json.dumps(c, indent=4))
+
+
+if __name__ == "__main__":
+    collect_input()
