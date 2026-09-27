@@ -24,7 +24,7 @@ def collect_input():
     for field_name, spec in schemas.USER_INPUT_SCHEMA.items():
         while True:
             try:
-                raw = input(spec["prompt"] + "\n")
+                raw = input("\n" + spec["prompt"] + "\n")
                 value = validate_input(raw, spec)
 
             except ValueError as e:
@@ -38,7 +38,13 @@ def collect_input():
 
 def validate_input(raw, spec):
     # TODO: Proper input validation
-    value = spec["type"](raw)
+    value = spec["type"](raw) # test for value type
+
+    length = spec.get("len")
+    if length:
+        if raw.upper() not in ['A','B','C']:
+            raise ValueError(f"Invalid choice '{raw}', Please enter A, B or C.")
+
     return value
 
 

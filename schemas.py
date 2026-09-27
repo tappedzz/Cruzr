@@ -22,28 +22,32 @@ USER_INPUT_SCHEMA = {
             "\nA) High efficiency (35+ MPG / 6.7 L/100km or better) — prioritizing lower fuel costs and environmental impact " \
             "\nB) Moderate efficiency (25-35 MPG / 8-9.4 L/100km) — balancing fuel economy with performance and features " \
             "\nC) Standard efficiency (under 25 MPG / over 9.4 L/100km) — prioritizing other factors such as power, size, or capability over fuel economy\n",
-        "type": str
+        "type": str,
+        "len": 1
     },
     "seater": {
         "prompt": "How many seater do you prefer?" \
             "\nA) Compact (5-seater) " \
             "\nB) Mid-size (7-seater) " \
             "\nC) Large (8+ seater)\n",
-        "type": str
+        "type": str,
+        "len": 1
     },
     "transmission": {
         "prompt": "What type of transmission do you prefer?" \
             "\nA) Automatic transmission " \
             "\nB) Manual transmission " \
             "\nC) No preference / either is acceptable\n",
-        "type": str
+        "type": str,
+        "len": 1
     },
     "manufacturing_year": {
         "prompt": "What is the minimum car manufacturing year you would consider?" \
             "\nA) Recent models only (2022 and newer) " \
             "\nB) Mid-range years (2018-2021) " \
             "\nC) Older models acceptable (2015 and older)\n",
-        "type": str
+        "type": str,
+        "len": 1
     },
 
     "coe": {
@@ -51,7 +55,8 @@ USER_INPUT_SCHEMA = {
             "\nA) High remaining COE (7+ years remaining) " \
             "\nB) Moderate remaining COE (4-7 years remaining) " \
             "\nC) Any remaining COE is acceptable (less than 4 years)\n",
-        "type": str
+        "type": str,
+        "len": 1
     },
 
     "fuel_economy": {
@@ -59,7 +64,8 @@ USER_INPUT_SCHEMA = {
             "\nA) High efficiency (35+ MPG / 6.7 L/100km or better) — prioritizing lower fuel costs and environmental impact " \
             "\nB) Moderate efficiency (25-35 MPG / 8-9.4 L/100km) — balancing fuel economy with performance and features " \
             "\nC) Standard efficiency (under 25 MPG / over 9.4 L/100km) — prioritizing other factors such as power, size, or capability over fuel economy\n",
-        "type": str
+        "type": str,
+        "len": 1
     },
 
     "other_preferences": {
@@ -67,11 +73,12 @@ USER_INPUT_SCHEMA = {
             "\nA) Yes, I have specific additional requirements (please specify) " \
             "\nB) Minor preferences, but flexible on most features " \
             "\nC) No other specific preferences\n",
-        "type": str
+        "type": str,
+        "len": 1
     },
     "preferences": {
-            "prompt": "Any other preferences?",
-            "type": str,
+        "prompt": "Any other preferences?",
+        "type": str,
         },
 }
 
