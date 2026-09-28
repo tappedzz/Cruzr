@@ -15,7 +15,12 @@ def build_prompt(user_input, listings):
 
     USER_PREFS= f"The user is looking for a {user_input["car_type"]}, " \
                 f"has a maximum budget of {user_input["budget"]}\n" \
-                f"Preferences: {user_input["preferences"]}"
+                f"with Fuel economy that is: {user_input["fuel_economy"]}\n" \
+                f"with Seater preference: {user_input["seater"]}\n" \
+                f"with Transmission gear of: {user_input["transmission"]}\n" \
+                f"manufacturering year of: {user_input["manufacturing_year"]}\n" \
+                f"with COE that is: {user_input["coe"]}\n" \
+                f"Additional Preferences: {user_input["preferences"]}"
 
     # TODO: optimize listings prompt, currently a full json dump
     prompt = BASE_PROMPT + USER_PREFS \
