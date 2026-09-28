@@ -29,9 +29,9 @@ USER_INPUT_SCHEMA = {
         "car_type": True
     },
     "budget": {
-        "prompt": "What is your maximum budget in SGD? (e.g. 50000)",
+        "prompt": "What is your maximum budget in SGD? (e.g. 50,000)",
         "type": float,
-        "min": 1,
+        "min": 1000, #raised minimum to 1k
         "max": 10_000_000,
     },
     "fuel_economy":{
