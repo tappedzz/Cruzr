@@ -9,7 +9,8 @@ MODEL = "openrouter/free"
 MAX_ATTEMPTS = 5
 
 BASE_PROMPT = "Recommend 1 to 5 cars from the available listings " \
-              "that best matches the users preferences.\n"
+              "that best matches the users preferences." \
+              "OUTPUT HAS TO STRICTLY BE IN JSON FORMAT \n"
 
 def build_prompt(user_input, listings):
 
@@ -61,6 +62,12 @@ def call_api(prompt):
 
 
 def parse_response(raw):
+    if not isinstance(raw, str):
+        raise ValueError("AI response is empty or invalid")
+    text = raw.strip()
+
+    if text.startswith("```") and text.endswith("```"):
+        lines = text.splitlines()
     raise NotImplementedError  # TODO
 
 
@@ -76,6 +83,7 @@ def enrich(user_input, listings):
     print(response)
 
     response = parse_response(response)
+    print(response)
     response = validate_response(response)
 
     return response
