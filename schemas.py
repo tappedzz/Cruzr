@@ -26,7 +26,8 @@ USER_INPUT_SCHEMA = {
             ,
         "type": str, # TODO: change free-text to predefined options, can change into multiple options
         "multi-choice": True,
-        "car_type": True
+        "car_type": True,
+        "compact": True
     },
     "budget": {
         "prompt": "What is your maximum budget in SGD? (e.g. 50,000)",
@@ -73,7 +74,7 @@ USER_INPUT_SCHEMA = {
         {
             'A': "Recent models only (2022 and newer)",
             'B': "Mid-range years (2018-2021)",
-            'C': "Older models acceptable (2015 and older)"
+            'C': "Older models acceptable (2017 and older)"
         },
         "type": str,
         "len": 1

@@ -12,10 +12,6 @@ def print_banner():
 def collect_input():
     """Prompt the user for what car they want (free text), validate, re-prompt
     on bad input, return a clean typed dict."""
-
-  
-    
-    
     # TODO: Are we doing fully free text input or have typed inputs
     # like budget (integer range)
     # Suggestion: we let user make choices, like car type, budget
@@ -28,11 +24,15 @@ def collect_input():
                 print("\n" + spec["prompt"])
                 choices = spec.get("choices")
                 if choices:
-                    for choice, value in choices.items():
-                        print(f"\n{choice}) {value}")
+                    if spec.get("compact"): #formatting for first question
+                        items=[f"{choice}){value}" for choice, value in choices.items()]
+                        for i in range(0,len(items), 4):
+                            print("  ".join(item.ljust(15) for item in items[i:i+4]))
+                    else:
+                        for choice, value in choices.items():
+                            print(f"\n{choice}) {value}")
                 raw = input()
                 value = validate_input(raw, spec)
-
             except ValueError as e:
                 print(e)
                 continue
