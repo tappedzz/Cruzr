@@ -8,9 +8,21 @@ Define the boundary so we know what each module expects from another
 
 USER_INPUT_SCHEMA = {
     "car_type": {
-        "prompt": "What type of car are you looking for? Pick as many following: e.g. 'SUV, MPV' \n" \
-            "\n1) Sedan, 2) Coupe, 3) Sports Car, 4) MPV, 5) SUV \n" \
-            "6) Hatchback, 7) Station Wagon, 8) Convertible"
+        "prompt": "What type of car are you looking for? Pick as many following: e.g. 'SUV, MPV'" ,
+        "choices":
+        {
+            '1':"Sedan",
+            '2':"Coupe",
+            '3':"Sports Car",
+            '4':"MPV",
+            '5':"SUV",
+            '6':"Hatchback",
+            '7':"Station Wagon",
+            '8':"Convertible"
+        }
+        # \
+        #     "\n1) Sedan, 2) Coupe, 3) Sports Car, 4) MPV, 5) SUV \n" \
+        #     "6) Hatchback, 7) Station Wagon, 8) Convertible"
             ,
         "type": str, # TODO: change free-text to predefined options, can change into multiple options
         "multi-choice": True,
