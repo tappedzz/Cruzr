@@ -9,7 +9,7 @@ CAROUSELL_LISTINGS = "data/carousell_listings.json"
 SGCARMART_LISTINGS = "data/sgcarmart_listings.json"
 
 def load(path=DATA_FILE):
-    with open(path, 'r') as f:
+    with open(path, 'r', encoding='utf-8') as f:
         contents = json.load(f)
     # TODO: Error Handling
     return contents
