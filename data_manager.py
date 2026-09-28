@@ -1,8 +1,10 @@
-import json
+import json 
+import os
 import hashlib
 from schemas import PLATFORM_FIELD_MAP
 
 DATA_FILE = "data/output/results.json"
+USER_INPUT_FILE = "data/output/user_input.json" #new
 CAROUSELL_LISTINGS = "data/carousell_listings.json"
 SGCARMART_LISTINGS = "data/sgcarmart_listings.json"
 
@@ -15,6 +17,16 @@ def load(path=DATA_FILE):
 
 def save(record, path=DATA_FILE):
     raise NotImplementedError  # TODO
+
+def save_user_input(record, path=USER_INPUT_FILE):
+    # Write the users answers to json file. Returns True if it worked, False if failed.
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            json.dump(record, f, indent=4, ensure_ascii=False)
+        return True
+    except (OSError, TypeError):
+        return False
 
 
 def load_listings():
