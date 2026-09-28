@@ -59,6 +59,9 @@ def validate_input(raw, spec):
     multi_select = spec.get("multi-choice") 
     if multi_select:
         value = [x.strip().lower() for x in value.split(",")]
+        choices = spec.get("choices")
+        if choices:
+            value = [choices.get(x, x).lower() for x in value]
 
     #specifically for car_type
     check_car = spec.get("car_type")
@@ -76,7 +79,7 @@ def display(record):
 
 def print_json(c):
     """Pretty print json for debugging"""
-    print(json.dumps(c, indent=4))
+    print(json.dumps(c, indent=4, ensure_ascii=False)) #formatted such that \u2104 doesnt appear
 
 
 if __name__ == "__main__":
