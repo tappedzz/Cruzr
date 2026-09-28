@@ -91,19 +91,6 @@ USER_INPUT_SCHEMA = {
         "len": 1
     },
 
-    "fuel_economy": {
-        "prompt": "What is your primary fuel economy preference?",
-        "choices":
-        {
-            'A': "High efficiency (35+ MPG / 6.7 L/100km or better) — prioritizing lower fuel costs and environmental impact",
-            'B': "Moderate efficiency (25-35 MPG / 8-9.4 L/100km) — balancing fuel economy with performance and features",
-            'C': "Standard efficiency (under 25 MPG / over 9.4 L/100km) — prioritizing other factors such as power, size, or capability over fuel economy"
-        },
-        "type": str,
-        "len": 1
-    },
-
-
     "preferences": {
         "prompt": "Any other preferences?",
         "type": str,
