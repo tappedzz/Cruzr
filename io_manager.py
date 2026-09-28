@@ -1,5 +1,6 @@
 import schemas
 import json
+import re
 
 
 def print_banner():
@@ -41,10 +42,53 @@ def collect_input():
 
     return record
 
+def parse_number(raw):
+    # Turn things like 50k, 1.2m, 1.2 million or $50,000 into float
+    text = raw.strip().lower().replace("$", "")
+
+    multiplier = 1
+    if text.endswith("million"):
+        multiplier = 1_000_000
+        text = text[:-len("million")]
+    elif text.endswith("mil"):
+        multiplier = 1_000_000
+        text = text[:-len("mil")]
+    elif text.endswith("m"):
+        multiplier = 1_000_000
+        text = text[:-1]
+    elif text.endswith("k"):
+        multiplier = 1_000
+        text = text[:-1]
+
+    text = text.strip()
+
+    # comma error handling
+    if "," in text:
+        if not re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d+)?", text):
+            raise ValueError("Please enter a number like 50000, 50,000, 50k or 1.2m.")
+        text = text.replace(",", "")
+
+    try:
+        return round(float(text) * multiplier, 2)
+    except ValueError:
+        raise ValueError("Please enter a number like 50000, 50,000, 50k or 1.2m.")
+    
+
 def validate_input(raw, spec):
     car_types = ('sedan','coupe','sports car','mpv','suv','hatchback','station wagon','convertible')
     # TODO: Proper input validation
-    value = spec["type"](raw) # test for value type
+    # value = spec["type"](raw) # test for value type
+
+    #k and m converter
+    if spec["type"] is float:
+        value = parse_number(raw)
+    else:
+        value = spec["type"](raw)
+
+    #set range for number
+    if "min" in spec and "max" in spec:
+        if not (spec["min"]<=value <= spec["max"]):
+            raise ValueError(f"Please enter a valid number between {spec["min"]:,} and {spec["max"]:,}.")
 
     # test for MCQs
     length = spec.get("len") 
