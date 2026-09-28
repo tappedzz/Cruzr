@@ -5,6 +5,7 @@ import data_manager as data
 
 def main():
     user_input = io.collect_input()
+    data.save_user_input(user_input) #new
 
     # io.print_json(user_input)
 
