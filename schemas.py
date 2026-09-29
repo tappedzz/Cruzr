@@ -113,7 +113,7 @@ LISTING_SCHEMA = {
     "car_type":  {"type": str,   "required": False},
     "price":     {"type": float, "required": True, "min": 0},
     "mileage_km":{"type": float, "required": False, "min": 0},
-    "age_years": {"type": float, "required": False, "min": 0},
+    "reg_date":  {"type": str,   "required": False},  # normalized '23 May 2017'
     "coe_left_months": {"type": int, "required": False, "min": 0},
     "depreciation_yr": {"type": float, "required": False, "min": 0},
     "owners":    {"type": int,   "required": False, "min": 0},
@@ -131,7 +131,7 @@ PLATFORM_FIELD_MAP = {
         "car_type": "type_of_vehicle",
         "price":     "price",          # "$47,800" -> 47800.0
         "mileage_km":"mileage",        # "N.A." -> None
-        "age_years": "manufactured",   # derive from current year
+        "reg_date":  "reg_date",       # "19-Aug-2024" -> "19 Aug 2024" (_parse_reg_date)
         "coe_left_months": "coe_left", # "2yrs 3mths 4days COE left" -> 27
         "depreciation_yr": "depreciation",  # "$18,120 /yr" -> 18120.0
         "owners":    "no_of_owners",
@@ -144,7 +144,7 @@ PLATFORM_FIELD_MAP = {
         "car_type": None,              # can be derived by AI with title/make/model
         "price":     "price_value",    # "179988.00" -> 179988.0
         "mileage_km":"mileage",        # "16,700km" -> 16700.0
-        "age_years": "vehicle_age_years",
+        "reg_date":  "reg_date",       # "23 May 2017" -> "23 May 2017" (_parse_reg_date)
         "coe_left_months": "coe_left", # "7 years left" -> 84
         "depreciation_yr": "depreciation",  # "S$20,490" -> 20490.0
         "owners":    "owner_count",    # null -> None

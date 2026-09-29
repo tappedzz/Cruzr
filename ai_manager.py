@@ -11,7 +11,7 @@ MAX_ATTEMPTS = 5
 
 PROMPT_LISTING_FIELDS = [
     "id", "platform", "title", "make", "model", "car_type", "price",
-    "mileage_km", "age_years", "coe_left_months",
+    "mileage_km", "reg_date", "coe_left_months",
     "owners", "transmission", "fuel_type", # description
 ]
 DESCRIPTION_MAX_LEN = 400

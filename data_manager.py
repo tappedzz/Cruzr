@@ -2,6 +2,7 @@ import json
 import re
 import os
 import hashlib
+from datetime import datetime
 from schemas import PLATFORM_FIELD_MAP
 
 DATA_FILE = "data/output/results.json"
@@ -74,7 +75,7 @@ def _normalize_listing(raw, platform):
     listing["car_type"] = raw.get(mapping["car_type"]) if mapping["car_type"] else None
     listing["price"] = _to_number(raw.get(mapping["price"]))
     listing["mileage_km"] = _to_number(raw.get(mapping["mileage_km"]))                         
-    listing["age_years"] = _parse_age_years(raw, platform)       
+    listing["reg_date"] = _parse_reg_date(raw)
     listing["coe_left_months"] = _parse_coe_months(raw.get(mapping["coe_left_months"]))             
     listing["depreciation_yr"] = _to_number(raw.get(mapping["depreciation_yr"])) 
     listing["owners"] = _to_number(raw.get(mapping["owners"]))
@@ -107,8 +108,39 @@ def _to_number(text) -> float | None:
     except ValueError:
         return None
 
-def _parse_age_years(raw, platform):
-    pass # TODO
+def _parse_reg_date(raw) -> str | None:
+    """Normalize reg_date
+    '19-Aug-2024' -> '19 Aug 2024'
+    '23 May 2017' -> '23 May 2017' (unchanged)
+    """
+    text = raw.get("reg_date")
+    if _is_missing(text):
+        return None
+    for fmt in ('%d %b %Y', '%d-%b-%Y'):
+        try:
+            return datetime.strptime(str(text).strip(), fmt).strftime('%d %b %Y')
+        except ValueError:
+            continue
+    return None
 
-def _parse_coe_months(text):
-    pass # TODO
+def _parse_coe_months(text) -> int | None:
+    """Parse coe_left into total months remaining (days ignored).
+    '7yrs 10mths 20days COE left' -> 94   (sgcarmart)
+    '10yrs  COE left'             -> 120  (years only)
+    '11mths 26days COE left'      -> 11   (no years)
+    '3 years left'                -> 36   (carousell)
+    None if missing or no year/month part found."""
+    if _is_missing(text):
+        return None
+    months = 0
+    found = False
+    # regex obtains the numbers preceding 'y', 'm', 'd'
+    for value, unit in re.findall(r'(\d+)\s*(yrs?|years?|mths?|months?|days?)',
+                                  str(text).lower()):
+        found = True
+        if unit[0] == 'y':
+            months += int(value) * 12
+        elif unit[0] == 'm':
+            months += int(value)
+        # 'd' days ignored
+    return months if found else None
