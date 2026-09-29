@@ -177,3 +177,53 @@ AI_RESPONSE_SCHEMA = {
     "required": ["recommended", "reasoning"],
     "additionalProperties": False,
 }
+
+# Issues the AI may report under "other_issues". The AI only names the issue;
+# the risk points for each one live in logic_manager.
+OTHER_ISSUE_TYPES = [
+    "flood_damage",         # Flood damage
+    "engine_gearbox",       # Engine / gearbox problem
+    "warning_lights",       # Warning lights on
+    "overheating",          # Overheating / cooling issues
+    "rust_body_damage",     # Rust or body damage
+    "ageing_battery",       # Ageing hybrid/EV battery
+    "ex_phv_taxi",          # Ex-private hire / taxi
+    "heavy_modifications",  # Heavy modifications
+    "tyres",                # Tyres need changing
+    "aircon",               # Aircon not cold
+]
+
+CAR_TYPES = [value.lower() for value in USER_INPUT_SCHEMA["car_type"]["choices"].values()]
+
+# Facts the AI extracts from EVERY listing for logic_manager's business rules.
+# null = the listing does not say. Only use false / "none" when the listing
+# explicitly states it (e.g. "accident-free" -> false).
+AI_ASSESSMENT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "assessments": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "id":               {"type": "string"},
+                    "accident_history": {"type": ["boolean", "null"]},
+                    "service_records":  {"type": ["string", "null"],
+                                         "enum": ["full", "partial", "none", None]},
+                    "num_owners":       {"type": ["integer", "null"]},
+                    "car_type":         {"type": ["string", "null"],
+                                         "enum": CAR_TYPES + [None]},
+                    "seats":            {"type": ["integer", "null"]},  # expect 2-9
+                    "other_issues":     {"type": "array",
+                                         "items": {"type": "string",
+                                                   "enum": OTHER_ISSUE_TYPES}},
+                },
+                "required": ["id", "accident_history", "service_records",
+                             "num_owners", "car_type", "seats", "other_issues"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["assessments"],
+    "additionalProperties": False,
+}
