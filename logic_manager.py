@@ -28,8 +28,8 @@ CAR_TYPE_PENALTY = 10
 FUEL_TYPE_PENALTY = 5
 BRAND_PENALTY = 5
 
-STRONG_MATCH_MIN = 85            # 85-100 Strong match
-PARTIAL_MATCH_MIN = 65           # 65-84 Partial match, below 65 Weak match
+STRONG_MATCH_MIN = 91            # 91-100 Strong match (everything fits or one small miss)
+PARTIAL_MATCH_MIN = 65           # 65-90 Partial match (one big miss), below 65 Weak match
 
 # Risk scoring
 ACCIDENT_RISK = 30
@@ -241,6 +241,181 @@ def check_hard_constraints(record, user_input):
         if reason:
             reasons.append(reason)
     return reasons
+
+
+# ---------------------------------------------------------------------------
+# Soft penalties: each check returns (penalty, flag, unknown_field)
+#   no preference or listing matches -> (0, None, None)
+#   listing is missing the data      -> (0, None, "<field>")  never penalised
+#   listing does not match           -> (points, "<why>", None)
+# ---------------------------------------------------------------------------
+
+NO_PENALTY = (0, None, None)
+
+
+def fuel_category(fuel_type):
+    """Group fuel descriptions: 'petrol-electric' -> 'hybrid', 'Petrol' -> 'petrol'."""
+    if not fuel_type:
+        return None
+    fuel_type = fuel_type.lower()
+    is_electric = "electric" in fuel_type
+    if "hybrid" in fuel_type or (is_electric and ("petrol" in fuel_type or "diesel" in fuel_type)):
+        return "hybrid"
+    if is_electric:
+        return "electric"
+    if "diesel" in fuel_type:
+        return "diesel"
+    if "petrol" in fuel_type:
+        return "petrol"
+    return fuel_type
+
+
+def penalty_budget(record, user_input):
+    price = record.get("price")
+    budget = user_input.get("budget")
+    if not budget:
+        return NO_PENALTY
+    if price is None:
+        return (0, None, "price")
+    over = percent_over(price, budget)
+    if over == 0:
+        return NO_PENALTY
+    penalty = min(over * BUDGET_PENALTY_PER_PCT, BUDGET_MAX_PENALTY)
+    return (penalty, f"Above budget by {over:.1f}% (S${price - budget:,.0f})", None)
+
+
+def penalty_coe(record, user_input):
+    min_years = preferred_min_coe_years(user_input)
+    if min_years is None:
+        return NO_PENALTY
+    coe_years = listing_coe_years(record)
+    if coe_years is None:
+        return (0, None, "COE left")
+    short = min_years - coe_years
+    if short <= 0:
+        return NO_PENALTY
+    penalty = min(short * COE_PENALTY_PER_YEAR, COE_MAX_PENALTY)
+    return (penalty, f"COE {short:.1f} years short of your {min_years}-year minimum", None)
+
+
+def penalty_mileage(record, user_input):
+    max_mileage = preferred_max_mileage(user_input)
+    if max_mileage is None:
+        return NO_PENALTY
+    mileage = record.get("mileage_km")
+    if mileage is None:
+        return (0, None, "mileage")
+    over = percent_over(mileage, max_mileage)
+    if over == 0:
+        return NO_PENALTY
+    penalty = min(over * MILEAGE_PENALTY_PER_PCT, MILEAGE_MAX_PENALTY)
+    return (penalty, f"Mileage {mileage:,.0f} km is {over:.0f}% above your {max_mileage:,.0f} km maximum", None)
+
+
+def penalty_year(record, user_input):
+    min_year = preferred_min_year(user_input)
+    if min_year is None:
+        return NO_PENALTY
+    reg_year = listing_reg_year(record)
+    if reg_year is None:
+        return (0, None, "registration year")
+    years_older = min_year - reg_year
+    if years_older <= 0:
+        return NO_PENALTY
+    penalty = min(years_older * YEAR_PENALTY_PER_YEAR, YEAR_MAX_PENALTY)
+    return (penalty, f"Registered {reg_year}, {years_older} years older than your {min_year} minimum", None)
+
+
+def penalty_transmission(record, user_input):
+    wanted = preferred_transmission(user_input)
+    if wanted is None:
+        return NO_PENALTY
+    transmission = listing_transmission(record)
+    if transmission is None:
+        return (0, None, "transmission")
+    if transmission != wanted:
+        return (TRANSMISSION_PENALTY, f"Transmission is {transmission}, you prefer {wanted}", None)
+    return NO_PENALTY
+
+
+def penalty_car_type(record, user_input):
+    wanted = preferred_car_types(user_input)
+    if wanted is None:
+        return NO_PENALTY
+    car_type = record.get("car_type")
+    if not isinstance(car_type, str):
+        return (0, None, "car type")
+    car_type = car_type.lower()
+    # 'in' so that sgcarmart types like 'Luxury Sedan' still match 'sedan'
+    if not any(wanted_type in car_type for wanted_type in wanted):
+        return (CAR_TYPE_PENALTY, f"Car type is {car_type}, you want {', '.join(wanted)}", None)
+    return NO_PENALTY
+
+
+def penalty_fuel_type(record, user_input):
+    wanted = fuel_category(preferred_fuel_type(user_input))
+    if wanted is None:
+        return NO_PENALTY
+    fuel_type = fuel_category(listing_fuel_type(record))
+    if fuel_type is None:
+        return (0, None, "fuel type")
+    if fuel_type != wanted:
+        return (FUEL_TYPE_PENALTY, f"Fuel type is {fuel_type}, you prefer {wanted}", None)
+    return NO_PENALTY
+
+
+def penalty_brand(record, user_input):
+    wanted = preferred_brand(user_input)
+    if wanted is None:
+        return NO_PENALTY
+    brand = listing_brand(record)
+    if brand is None:
+        return (0, None, "brand")
+    make_and_model = f"{brand} {record.get('model') or ''}".lower()
+    # matches 'toyota' and 'toyota sienta' for a Toyota Sienta
+    if wanted not in make_and_model and brand not in wanted:
+        return (BRAND_PENALTY, f"Brand is {brand}, you prefer {wanted}", None)
+    return NO_PENALTY
+
+
+SOFT_CHECKS = [
+    penalty_budget, penalty_coe, penalty_mileage, penalty_year,
+    penalty_transmission, penalty_car_type, penalty_fuel_type, penalty_brand,
+]
+
+
+def match_band(match_score):
+    if match_score >= STRONG_MATCH_MIN:
+        return "Strong match"
+    if match_score >= PARTIAL_MATCH_MIN:
+        return "Partial match"
+    return "Weak match"
+
+
+def match_preferences(record, user_input):
+    """Run the hard constraints and soft penalties for one listing.
+    The score starts at 100 and each mismatch subtracts its penalty."""
+    total_penalty = 0
+    flags = []
+    unknown_fields = []
+    for check in SOFT_CHECKS:
+        penalty, flag, unknown = check(record, user_input)
+        total_penalty += penalty
+        if flag:
+            flags.append(flag)
+        if unknown:
+            unknown_fields.append(unknown)
+
+    reject_reasons = check_hard_constraints(record, user_input)
+    match_score = round(max(100.0 - total_penalty, 0.0), 1)
+    return {
+        "rejected": len(reject_reasons) > 0,
+        "reject_reasons": reject_reasons,
+        "match_score": match_score,
+        "match_band": match_band(match_score),
+        "match_flags": flags,
+        "unknown_fields": unknown_fields,
+    }
 
 
 def evaluate(record, listings):
