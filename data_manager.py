@@ -8,16 +8,21 @@ DATA_FILE = "data/output/results.json"
 USER_INPUT_FILE = "data/output/user_input.json" #new
 CAROUSELL_LISTINGS = "data/carousell_listings.json"
 SGCARMART_LISTINGS = "data/sgcarmart_listings.json"
+AGGREGATED_LISTINGS = "data/aggregated_listings.json"
 
 def load(path=DATA_FILE):
-    with open(path, 'r') as f:
-        contents = json.load(f)
-    # TODO: Error Handling
+    try:
+        with open(path, 'r') as f:
+            contents = json.load(f)
+    except:
+        contents = None
     return contents
 
 
 def save(record, path=DATA_FILE):
-    raise NotImplementedError  # TODO
+    with open(path, 'w') as f:
+        json.dump(record, f, indent=4)
+    # TODO: Error Handling
 
 def save_user_input(record, path=USER_INPUT_FILE):
     # Write the users answers to json file. Returns True if it worked, False if failed.
@@ -31,11 +36,15 @@ def save_user_input(record, path=USER_INPUT_FILE):
 
 
 def load_listings():
-    carousell_listings = load(CAROUSELL_LISTINGS)
-    sgcarmart_listings = load(SGCARMART_LISTINGS)
-    carousell_listings = normalize_listings(carousell_listings, "carousell")
-    sgcarmart_listings = normalize_listings(sgcarmart_listings, "sgcarmart")
-    listings = carousell_listings + sgcarmart_listings
+    listings = load(AGGREGATED_LISTINGS)
+    if listings is None:
+        carousell_listings = load(CAROUSELL_LISTINGS)
+        sgcarmart_listings = load(SGCARMART_LISTINGS)
+        carousell_listings = normalize_listings(carousell_listings, "carousell")
+        sgcarmart_listings = normalize_listings(sgcarmart_listings, "sgcarmart")
+        listings = carousell_listings + sgcarmart_listings
+        save(listings, AGGREGATED_LISTINGS)
+    
     return listings
 
 def query(listings, filter_fn):
