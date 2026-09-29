@@ -73,8 +73,8 @@ def _normalize_listing(raw, platform):
 
     return listing
 
-def _get_id(url):
-    return int(hashlib.md5(url.strip().encode("utf-8")).hexdigest()[:16], 16)
+def _get_id(url) -> str:
+    return hashlib.md5(url.strip().encode("utf-8")).hexdigest()[:16]
 
 def _to_number(text) -> float:
     """Extract first number from scraped text
