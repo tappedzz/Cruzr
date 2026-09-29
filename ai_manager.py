@@ -2,30 +2,65 @@ import os
 from dotenv import load_dotenv
 import requests
 import json
+from schemas import AI_RESPONSE_SCHEMA
 
 load_dotenv()
 API_KEY = os.getenv("OPENROUTER_API_KEY")
-MODEL = "openrouter/free"
+MODEL = "dots-studio/dots-3-note-preview:free"
 MAX_ATTEMPTS = 5
 
+PROMPT_LISTING_FIELDS = [
+    "id", "platform", "title", "make", "model", "car_type", "price",
+    "mileage_km", "age_years", "coe_left_months",
+    "owners", "transmission", "fuel_type", # description
+]
+DESCRIPTION_MAX_LEN = 400
+
+def format_listings(listings):
+    """Build a compact listing block instead of a full json dump.
+    only relevant fields, nulls dropped, description truncated.
+    """
+    lines = []
+    for listing in listings:
+        parts = []
+        for key in PROMPT_LISTING_FIELDS:
+            value = listing.get(key)
+            if value is None: # if not provided simply not included
+                continue
+            if key == "price":
+                parts.append(f"price=SGD {value:,.0f}")
+            else:
+                parts.append(f"{key}={value}")
+
+        description = listing.get("description")
+        if description:
+            desc = " ".join(str(description).split())  # collapse whitespace
+            if len(desc) > DESCRIPTION_MAX_LEN: # truncate if necessary
+                desc = desc[:DESCRIPTION_MAX_LEN].rstrip() + "..."
+            parts.append(f"description={desc}")
+
+        lines.append("; ".join(parts))
+    return "\n".join(lines)
+
 BASE_PROMPT = "Recommend 1 to 5 cars from the available listings " \
-              "that best matches the users preferences." \
-              "OUTPUT HAS TO STRICTLY BE IN JSON FORMAT \n"
+              "that best matches the users preferences.\n\n"
 
 def build_prompt(user_input, listings):
 
-    USER_PREFS= f"The user is looking for a {user_input["car_type"]}, " \
-                f"has a maximum budget of {user_input["budget"]}\n" \
-                f"with Fuel economy that is: {user_input["fuel_economy"]}\n" \
-                f"with Seater preference: {user_input["seater"]}\n" \
-                f"with Transmission gear of: {user_input["transmission"]}\n" \
-                f"manufacturering year of: {user_input["manufacturing_year"]}\n" \
-                f"with COE that is: {user_input["coe"]}\n" \
-                f"Additional Preferences: {user_input["preferences"]}"
+    # car_type is a multi-select list of lowercase type strings
+    car_types = ", ".join(user_input["car_type"])
 
-    # TODO: optimize listings prompt, currently a full json dump
+    USER_PREFS = f"The user is looking for the following car type(s): {car_types}.\n" \
+                 f"The user has a maximum budget of SGD {user_input['budget']:,.0f}.\n" \
+                 f"Fuel economy preference: {user_input['fuel_economy']}\n" \
+                 f"Seating preference: {user_input['seater']}\n" \
+                 f"Transmission preference: {user_input['transmission']}\n" \
+                 f"Minimum manufacturing year preference: {user_input['manufacturing_year']}\n" \
+                 f"Remaining COE preference: {user_input['coe']}\n" \
+                 f"Other preferences: {user_input['preferences']}\n"
+
     prompt = BASE_PROMPT + USER_PREFS \
-    + f"\n\n== AVAILABLE LISTINGS ==\n {listings}\n\n" \
+    + f"\n\n== AVAILABLE LISTINGS ==\n {format_listings(listings)}\n\n" \
     + "== END OF LISTINGS =="
 
     return prompt
@@ -33,6 +68,7 @@ def build_prompt(user_input, listings):
 
 
 def call_api(prompt):
+    # TODO: timeouts
     for _ in range(MAX_ATTEMPTS):
         try:
             response = requests.post(
@@ -49,7 +85,15 @@ def call_api(prompt):
                             "content": prompt
                         }
                     ],
-                    "reasoning": {"enabled": False}
+                    "reasoning": {"enabled": False},
+                    "response_format": {
+                        "type": "json_schema",
+                        "json_schema": {
+                            "name": "car_recommendation",
+                            "strict": True,
+                            "schema": AI_RESPONSE_SCHEMA,
+                        },
+                    },
                 })
             )
             response = response.json()
