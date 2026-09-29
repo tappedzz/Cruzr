@@ -99,6 +99,7 @@ def call_api(prompt):
             )
             response = response.json()
             response = response['choices'][0]['message']['content']
+            break
         except:
             # TODO proper error handling
             print("[Error] Trying again...")
