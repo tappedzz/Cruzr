@@ -106,49 +106,73 @@ def call_api(prompt):
 
 
 def parse_response(raw):
+    # The API should return its message content as text
     if not isinstance(raw, str):
         raise ValueError("AI response is empty or invalid")
+
+    # Remove whitespace around the response before examining its format
     text = raw.strip()
     if not text:
         raise ValueError("AI response is empty or invalid")
 
+    # parse markdown code if have like ```json or ~~~json and remove them
+    lines = text.splitlines()
+    if len(lines) >= 3:
+        opening_fence = lines[0].strip()
+        closing_fence = lines[-1].strip()
+        if opening_fence.startswith(("```", "~~~")) and closing_fence.startswith(
+            opening_fence[:3]
+        ):
+            text = "\n".join(lines[1:-1]).strip()
+
     try:
+        # check for valid JSON 
         return json.loads(text)
     except json.JSONDecodeError as direct_error:
+        # If extra text surrounds the JSON, try decoding from the first { or [.
         decoder = json.JSONDecoder()
-        for index, character in enumerate(text):
-            if character not in "[{":
-                continue
+        candidate_positions = [
+            position
+            for position in (text.find("{"), text.find("["))
+            if position >= 0
+        ]
+        if candidate_positions:
             try:
-                data, _ = decoder.raw_decode(text[index:])
-            except json.JSONDecodeError:
-                continue
+                # if theres brackets, try to decode from the first bracket found
+                data, _ = decoder.raw_decode(text[min(candidate_positions):])
+            except json.JSONDecodeError as error:
+                raise ValueError("AI response does not contain valid JSON") from error
             return data
 
+        # No JSON opening token was found in the response.
         raise ValueError("AI response does not contain valid JSON") from direct_error
 
 
 
 def validate_response(data):
+
     #check that the response is a dict and contains the required fields from the parse_response function
     if not isinstance(data, dict):
         raise ValueError("AI response must be a JSON object")
+    
     #strictly check that the response contains the required fields from the AI_RESPONSE_SCHEMA
     for field in AI_RESPONSE_SCHEMA["required"]:
         if field not in data:
             raise ValueError(f"AI response is missing required field: {field}")
+        
     #checks that the recommended field is a list and the reasoning field is a string
     recommended = data["recommended"]
     if not isinstance(recommended, list):
         raise ValueError("AI response 'recommended' must be a list")
-
     if not isinstance(data["reasoning"], str):
         raise ValueError("AI response 'reasoning' must be a string")
+    
     #check that each recommendation is a valid object
     item_schema = AI_RESPONSE_SCHEMA["properties"]["recommended"]["items"]
     for index, item in enumerate(recommended):
         if not isinstance(item, dict):
             raise ValueError(f"Recommendation {index} must be an object")
+        
         #check for missing required fields and that each field is a string
         for field in item_schema["required"]:
             if field not in item:
