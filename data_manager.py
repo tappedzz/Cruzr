@@ -85,20 +85,27 @@ def _normalize_listing(raw, platform):
 def _get_id(url) -> str:
     return hashlib.md5(url.strip().encode("utf-8")).hexdigest()[:16]
 
-def _to_number(text) -> float:
-    """Extract first number from scraped text
-    '16,700km' -> '16700.0'
-    'S$179,988' -> '179988.0'
-    TODO: edge case of "108,000 km (10.9k /yr)" -> 10800010.9
-    / reconsider schema to use strings instead, AI parses unstructured
-    data cleanly for business logic ingestion.
+def _is_missing(text) -> bool:
     """
-    # Remove all non-digits and '.' then cast to float
-    try:
-        clean = float(re.sub(r'[^\d.]', '', text))
-    except:
+    returns True if (null, "N.A." or "")
+    """
+    return text is None or str(text).strip().lower() in ['', 'n.a.']
+
+def _to_number(text) -> float | None:
+    """Extract first number from scraped text
+    '16,700km' -> 16700.0
+    'S$179,988' -> 179988.0
+    "108,000 km (10.9k /yr)" -> 108000.0
+    Parethesis content is ignored (sgcarmart edge case)
+    """
+    if _is_missing(text):
         return None
-    return clean
+    cleaned = re.sub(r'\([^)]*\)', '', str(text))  # drop e.g. '(10.9k /yr)'
+    cleaned = re.sub(r'[^\d.]', '', cleaned)       # keep digits and dots only
+    try:
+        return float(cleaned)
+    except ValueError:
+        return None
 
 def _parse_age_years(raw, platform):
     pass # TODO
