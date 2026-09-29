@@ -190,6 +190,59 @@ def listing_brand(record):
     return make.lower() if isinstance(make, str) else None
 
 
+# ---------------------------------------------------------------------------
+# Hard constraints: mismatches that make a car useless to the user.
+# Each check returns a reject reason, or None if the listing passes or the
+# data needed is missing (missing data is never a reason to reject).
+# ---------------------------------------------------------------------------
+
+def percent_over(value, limit):
+    """How far value is above limit, in percent (0 if not above)."""
+    return max((value - limit) / limit * 100, 0)
+
+
+def check_budget_reject(record, user_input):
+    price = record.get("price")
+    budget = user_input.get("budget")
+    if price is None or not budget:
+        return None
+    over = percent_over(price, budget)
+    if over > BUDGET_TOLERANCE_PCT:
+        return f"{over:.0f}% over budget (S${price:,.0f} vs S${budget:,.0f})"
+    return None
+
+
+def check_seats_reject(record, user_input):
+    wanted = preferred_seats(user_input)
+    seats = record.get("seats")
+    if wanted is None or seats is None:
+        return None
+    if seats < wanted:
+        return f"Only {seats} seats, you need {wanted}"
+    return None
+
+
+def check_coe_reject(record, user_input):
+    min_years = preferred_min_coe_years(user_input)
+    coe_years = listing_coe_years(record)
+    if min_years is None or coe_years is None:
+        return None
+    if coe_years < min_years * COE_REJECT_FRACTION:
+        return f"Only {coe_years:.1f} years of COE left, less than half of your {min_years}-year minimum"
+    return None
+
+
+def check_hard_constraints(record, user_input):
+    """List of reasons to reject the listing. Empty list = not rejected."""
+    checks = [check_budget_reject, check_seats_reject, check_coe_reject]
+    reasons = []
+    for check in checks:
+        reason = check(record, user_input)
+        if reason:
+            reasons.append(reason)
+    return reasons
+
+
 def evaluate(record, listings):
     raise NotImplementedError  # TODO
 
