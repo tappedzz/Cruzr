@@ -13,9 +13,17 @@ BASE_PROMPT = "Recommend 1 to 5 cars from the available listings " \
 
 def build_prompt(user_input, listings):
 
-    USER_PREFS= f"The user is looking for a {user_input["car_type"]}, " \
-                f"has a maximum budget of {user_input["budget"]}\n" \
-                f"Preferences: {user_input["preferences"]}"
+    # car_type is a multi-select list of lowercase type strings
+    car_types = ", ".join(user_input["car_type"])
+
+    USER_PREFS = f"The user is looking for the following car type(s): {car_types}.\n" \
+                 f"The user has a maximum budget of SGD {user_input['budget']:,.0f}.\n" \
+                 f"Fuel economy preference: {user_input['fuel_economy']}\n" \
+                 f"Seating preference: {user_input['seater']}\n" \
+                 f"Transmission preference: {user_input['transmission']}\n" \
+                 f"Minimum manufacturing year preference: {user_input['manufacturing_year']}\n" \
+                 f"Remaining COE preference: {user_input['coe']}\n" \
+                 f"Other preferences: {user_input['preferences']}\n"
 
     # TODO: optimize listings prompt, currently a full json dump
     prompt = BASE_PROMPT + USER_PREFS \
