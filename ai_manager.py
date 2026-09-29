@@ -109,14 +109,28 @@ def parse_response(raw):
     if not isinstance(raw, str):
         raise ValueError("AI response is empty or invalid")
     text = raw.strip()
+    if not text:
+        raise ValueError("AI response is empty or invalid")
 
-    if text.startswith("```") and text.endswith("```"):
-        lines = text.splitlines()
-    raise NotImplementedError  # TODO
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as direct_error:
+        decoder = json.JSONDecoder()
+        for index, character in enumerate(text):
+            if character not in "[{":
+                continue
+            try:
+                data, _ = decoder.raw_decode(text[index:])
+            except json.JSONDecodeError:
+                continue
+            return data
+
+        raise ValueError("AI response does not contain valid JSON") from direct_error
+
 
 
 def validate_response(data):
-    raise NotImplementedError  # TODO
+    raise NotImplementedError  # TODO: validate against AI_RESPONSE_SCHEMA
 
 
 def enrich(user_input, listings):
@@ -124,10 +138,11 @@ def enrich(user_input, listings):
     prompt = build_prompt(user_input, listings)
     response = call_api(prompt)
 
-    print(response)
+    print("API response: " + response)
 
     response = parse_response(response)
-    print(response)
+    print("parse: " + str(response))
     response = validate_response(response)
+    print("validation: " + str(response))
 
     return response
