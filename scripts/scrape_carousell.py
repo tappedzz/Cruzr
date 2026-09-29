@@ -109,7 +109,7 @@ def search_page(session, cookies, csrf, retries=3):
             with urllib.request.urlopen(req, timeout=60) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             return data.get("results") or [], data.get("session"), bool(
-                (data.get("pagination") or {}).get("pagination", {}).get("hasMore"))
+                (data.get("pagination") or {}).get("hasMore"))
         except Exception as exc:
             print(f"  attempt {attempt}/{retries} failed: {exc}")
             if attempt == retries:
@@ -161,9 +161,11 @@ def extract_card(entry):
         else:
             positional.append(attr["content"])
     if positional:
-        attrs.setdefault("coe_left", positional[0])
-        if len(positional) > 1:
-            attrs.setdefault("mileage", positional[1])
+        for content in positional:
+            if "km" in content.lower():
+                attrs.setdefault("mileage", content)
+            else:
+                attrs.setdefault("coe_left", content)
 
     bumped_at = None
     for component in card.get("aboveFold") or []:
