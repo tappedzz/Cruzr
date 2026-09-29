@@ -6,13 +6,12 @@ from schemas import AI_RESPONSE_SCHEMA
 
 load_dotenv()
 API_KEY = os.getenv("OPENROUTER_API_KEY")
-MODEL = "dots-studio/dots-3-note-preview:free"  # 512k ctx, supports structured outputs
-# MODEL = "inclusionai/ling-3.0-flash-sante:free"  # free fallback, no json support
+MODEL = "dots-studio/dots-3-note-preview:free"
 MAX_ATTEMPTS = 5
 
 PROMPT_LISTING_FIELDS = [
     "id", "platform", "title", "make", "model", "car_type", "price",
-    "mileage_km", "age_years", "coe_left_months", "depreciation_yr",
+    "mileage_km", "age_years", "coe_left_months",
     "owners", "transmission", "fuel_type", # description
 ]
 DESCRIPTION_MAX_LEN = 400
