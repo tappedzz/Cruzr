@@ -2,10 +2,12 @@ import os
 from dotenv import load_dotenv
 import requests
 import json
+from schemas import AI_RESPONSE_SCHEMA
 
 load_dotenv()
 API_KEY = os.getenv("OPENROUTER_API_KEY")
-MODEL = "inclusionai/ling-3.0-flash-sante:free"
+MODEL = "dots-studio/dots-3-note-preview:free"  # 512k ctx, supports structured outputs
+# MODEL = "inclusionai/ling-3.0-flash-sante:free"  # free fallback, no json support
 MAX_ATTEMPTS = 5
 
 PROMPT_LISTING_FIELDS = [
@@ -84,7 +86,15 @@ def call_api(prompt):
                             "content": prompt
                         }
                     ],
-                    "reasoning": {"enabled": False}
+                    "reasoning": {"enabled": False},
+                    "response_format": {
+                        "type": "json_schema",
+                        "json_schema": {
+                            "name": "car_recommendation",
+                            "strict": True,
+                            "schema": AI_RESPONSE_SCHEMA,
+                        },
+                    },
                 })
             )
             response = response.json()

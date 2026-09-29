@@ -153,18 +153,27 @@ PLATFORM_FIELD_MAP = {
     },
 }
 
-# We use the platform + id unique key to retrieve the listing
+# We use the hash(url) as unique key to retrieve the listing
 # for the business logic layer.
 AI_RESPONSE_SCHEMA = {
-    "recommended": {
-        "type": list,
-        "required": True,
-        "max_len": 5, # no. of recommended listings
-        "item_schema": {
-            "platform": {"type": str, "required": True},
-            "id":       {"type": int, "required": True},
-            "reason":   {"type": str, "required": True, "max_len": 200},
+    "type": "object",
+    "properties": {
+        "recommended": {
+            "type": "array",
+            "maxItems": 5, # no. of recommended listings
+            "items": {
+                "type": "object",
+                "properties": {
+                    "platform": {"type": "string"},
+                    "id":       {"type": "string"},
+                    "reason":   {"type": "string", "maxLength": 200},
+                },
+                "required": ["platform", "id", "reason"],
+                "additionalProperties": False,
+            },
         },
+        "reasoning": {"type": "string", "maxLength": 500},
     },
-    "reasoning": {"type": str, "required": True, "max_len": 500},
+    "required": ["recommended", "reasoning"],
+    "additionalProperties": False,
 }
