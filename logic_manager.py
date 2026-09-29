@@ -500,13 +500,39 @@ def classify_risk(risk_score):
     return "High"
 
 
-def evaluate(record, listings):
-    raise NotImplementedError  # TODO
+# ---------------------------------------------------------------------------
+# Pipeline functions called by main.py
+# ---------------------------------------------------------------------------
+
+def score(record, user_input):
+    """Match score (0-100) of one AI-enriched listing, used for ranking."""
+    return match_preferences(record, user_input)["match_score"]
 
 
-def score(record, listing):
-    raise NotImplementedError  # TODO
+def route(evaluation):
+    """Outcome path for an evaluated listing: 'Rejected' or its match band."""
+    if evaluation["rejected"]:
+        return "Rejected"
+    return evaluation["match_band"]
 
 
-def route(record, evaluation):
-    raise NotImplementedError  # TODO
+def evaluate(record, user_input, today=None):
+    """Run all business rules on one AI-enriched listing and return the
+    decision dict that data_manager saves and io_manager displays.
+    `today` can be fixed for repeatable tests."""
+    match = match_preferences(record, user_input)
+    risk_score, risk_reasons = calculate_risk(record, today)
+
+    evaluation = {
+        "platform": record.get("platform"),
+        "id": record.get("id"),
+        "title": record.get("title"),
+        "url": record.get("url"),
+        "price": record.get("price"),
+        **match,
+        "risk_score": risk_score,
+        "risk_category": classify_risk(risk_score),
+        "risk_reasons": risk_reasons,
+    }
+    evaluation["route"] = route(evaluation)
+    return evaluation
