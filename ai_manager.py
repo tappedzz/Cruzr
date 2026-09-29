@@ -106,11 +106,57 @@ def call_api(prompt):
 
 
 def parse_response(raw):
-    raise NotImplementedError  # TODO
+    if not isinstance(raw, str):
+        raise ValueError("AI response is empty or invalid")
+    text = raw.strip()
+    if not text:
+        raise ValueError("AI response is empty or invalid")
+
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as direct_error:
+        decoder = json.JSONDecoder()
+        for index, character in enumerate(text):
+            if character not in "[{":
+                continue
+            try:
+                data, _ = decoder.raw_decode(text[index:])
+            except json.JSONDecodeError:
+                continue
+            return data
+
+        raise ValueError("AI response does not contain valid JSON") from direct_error
+
 
 
 def validate_response(data):
-    raise NotImplementedError  # TODO
+    #check that the response is a dict and contains the required fields from the parse_response function
+    if not isinstance(data, dict):
+        raise ValueError("AI response must be a JSON object")
+    #strictly check that the response contains the required fields from the AI_RESPONSE_SCHEMA
+    for field in AI_RESPONSE_SCHEMA["required"]:
+        if field not in data:
+            raise ValueError(f"AI response is missing required field: {field}")
+    #checks that the recommended field is a list and the reasoning field is a string
+    recommended = data["recommended"]
+    if not isinstance(recommended, list):
+        raise ValueError("AI response 'recommended' must be a list")
+
+    if not isinstance(data["reasoning"], str):
+        raise ValueError("AI response 'reasoning' must be a string")
+    #check that each recommendation is a valid object
+    item_schema = AI_RESPONSE_SCHEMA["properties"]["recommended"]["items"]
+    for index, item in enumerate(recommended):
+        if not isinstance(item, dict):
+            raise ValueError(f"Recommendation {index} must be an object")
+        #check for missing required fields and that each field is a string
+        for field in item_schema["required"]:
+            if field not in item:
+                raise ValueError(f"Recommendation {index} is missing required field: {field}")
+            if not isinstance(item[field], str):
+                raise ValueError(f"Recommendation {index} field '{field}' must be a string")
+
+    return data
 
 
 def enrich(user_input, listings):
@@ -118,9 +164,11 @@ def enrich(user_input, listings):
     prompt = build_prompt(user_input, listings)
     response = call_api(prompt)
 
-    print(response)
+    print("API response: " + response)
 
     response = parse_response(response)
+    print("parse: " + str(response))
     response = validate_response(response)
+    print("validation: " + str(response))
 
     return response
