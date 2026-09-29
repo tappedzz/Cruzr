@@ -58,6 +58,20 @@ ISSUE_RISK = {
     "aircon": 5,
 }
 
+# How each issue is shown to the user
+ISSUE_LABELS = {
+    "flood_damage": "Flood damage",
+    "engine_gearbox": "Engine/gearbox problem",
+    "warning_lights": "Warning lights on",
+    "overheating": "Overheating/cooling issues",
+    "rust_body_damage": "Rust or body damage",
+    "ageing_battery": "Ageing hybrid/EV battery",
+    "ex_phv_taxi": "Ex-private hire/taxi",
+    "heavy_modifications": "Heavy modifications",
+    "tyres": "Tyres need changing",
+    "aircon": "Aircon not cold",
+}
+
 # What each multiple-choice answer (A/B/C) means as a value
 SEATS_BY_CHOICE = {"A": 5, "B": 7, "C": 8}
 MIN_COE_YEARS_BY_CHOICE = {"A": 7, "B": 4, "C": None}        # None = no minimum
@@ -416,6 +430,74 @@ def match_preferences(record, user_input):
         "match_flags": flags,
         "unknown_fields": unknown_fields,
     }
+
+
+# ---------------------------------------------------------------------------
+# Risk scoring: points are only added when the issue is confirmed.
+# Unknown (None) never adds risk, it lowers the confidence score instead.
+# ---------------------------------------------------------------------------
+
+def km_per_year(record, today=None):
+    """Average km driven per year. Cars under a year old count as 1 year,
+    so a nearly new car with a few thousand km is not flagged."""
+    mileage = record.get("mileage_km")
+    age = listing_age_years(record, today)
+    if mileage is None or age is None:
+        return None
+    return mileage / max(age, 1)
+
+
+def other_issues_risk(record):
+    """Points for the extra issues the AI found, capped at OTHER_ISSUES_MAX_RISK.
+    Returns (points, reasons). Unknown issue names are ignored."""
+    points = 0
+    reasons = []
+    for issue in dict.fromkeys(record.get("other_issues") or []):  # drop repeats
+        if issue in ISSUE_RISK:
+            points += ISSUE_RISK[issue]
+            reasons.append(f"{ISSUE_LABELS[issue]} (+{ISSUE_RISK[issue]})")
+    if points > OTHER_ISSUES_MAX_RISK:
+        reasons.append(f"Other issues capped at +{OTHER_ISSUES_MAX_RISK}")
+        points = OTHER_ISSUES_MAX_RISK
+    return points, reasons
+
+
+def calculate_risk(record, today=None):
+    """Add up the risk points for one listing. Returns (risk_score, reasons)."""
+    risk = 0
+    reasons = []
+
+    if record.get("accident_history") is True:
+        risk += ACCIDENT_RISK
+        reasons.append(f"Accident history (+{ACCIDENT_RISK})")
+
+    if record.get("service_records") == "none":
+        risk += NO_SERVICE_RECORD_RISK
+        reasons.append(f"No servicing records (+{NO_SERVICE_RECORD_RISK})")
+
+    yearly_km = km_per_year(record, today)
+    if yearly_km is not None and yearly_km > HIGH_MILEAGE_KM_PER_YEAR:
+        risk += HIGH_MILEAGE_RISK
+        reasons.append(f"Very high mileage, about {yearly_km:,.0f} km per year (+{HIGH_MILEAGE_RISK})")
+
+    owners = listing_owners(record)
+    if owners is not None and owners >= MULTIPLE_OWNERS_MIN:
+        risk += MULTIPLE_OWNERS_RISK
+        reasons.append(f"{owners} previous owners (+{MULTIPLE_OWNERS_RISK})")
+
+    issue_points, issue_reasons = other_issues_risk(record)
+    risk += issue_points
+    reasons.extend(issue_reasons)
+
+    return min(risk, MAX_RISK), reasons
+
+
+def classify_risk(risk_score):
+    if risk_score <= LOW_RISK_MAX:
+        return "Low"
+    if risk_score <= MEDIUM_RISK_MAX:
+        return "Medium"
+    return "High"
 
 
 def evaluate(record, listings):
