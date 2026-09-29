@@ -25,7 +25,8 @@ def format_listings(listings):
         parts = []
         for key in PROMPT_LISTING_FIELDS:
             value = listing.get(key)
-            if value is None: # if not provided simply not included
+            if value is None: # no data will show as unknown
+                parts.append(f"{key}=unknown")
                 continue
             if key == "price":
                 parts.append(f"price=SGD {value:,.0f}")
