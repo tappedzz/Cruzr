@@ -1,4 +1,5 @@
-import json 
+import json
+import re
 import os
 import hashlib
 from schemas import PLATFORM_FIELD_MAP
@@ -75,8 +76,20 @@ def _normalize_listing(raw, platform):
 def _get_id(url):
     return int(hashlib.md5(url.strip().encode("utf-8")).hexdigest()[:16], 16)
 
-def _to_number(text):
-    pass # TODO
+def _to_number(text) -> float:
+    """Extract first number from scraped text
+    '16,700km' -> '16700.0'
+    'S$179,988' -> '179988.0'
+    TODO: edge case of "108,000 km (10.9k /yr)" -> 10800010.9
+    / reconsider schema to use strings instead, AI parses unstructured
+    data cleanly for business logic ingestion.
+    """
+    # Remove all non-digits and '.' then cast to float
+    try:
+        clean = float(re.sub(r'[^\d.]', '', text))
+    except:
+        return None
+    return clean
 
 def _parse_age_years(raw, platform):
     pass # TODO
