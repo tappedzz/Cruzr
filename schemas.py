@@ -92,6 +92,32 @@ USER_INPUT_SCHEMA = {
         "len": 1
     },
 
+    "max_mileage":{
+        "prompt": "What's the maximum mileage (in km) you'll accept? Leave '0' for no limit",
+        "type": int,
+        "min" : 0,
+        "max" : 150_000
+        
+
+    },
+
+    "fuel_type":{
+        "prompt": "Which fuel type do you prefer?",
+        "type" : str,
+        "choices":{
+            'A' : "Petrol",
+            'B' : "Hybrid",
+            'C' : "Electric",
+            'D' : "No preference"
+        },
+
+    "brand":{
+        "prompt": "Do you have any preferred car brand? Leave blank if none",
+        "type": str,
+    }
+
+    },
+
     "preferences": {
         "prompt": "Any other preferences?",
         "type": str,

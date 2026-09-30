@@ -93,8 +93,8 @@ def validate_input(raw, spec):
     # test for MCQs
     length = spec.get("len") 
     if length:
-        if raw.upper() not in ['A','B','C']:
-            raise ValueError(f"Invalid choice '{raw}', Please enter A, B or C.")
+        if raw.upper() not in spec["choices"].keys():
+            raise ValueError(f"Invalid choice '{raw}', Please enter one of this {[x for x in spec["choices"].keys()]}")
         else:
             value = spec["choices"][raw.upper()]
             return value
