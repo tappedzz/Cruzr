@@ -1,7 +1,37 @@
 import schemas
 import json
 import re
+import os
+import sys
+import textwrap
 
+USE_COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+if USE_COLOR and os.name == "nt":
+    os.system("")  # turns on ANSI colours in older Windows consoles
+
+STYLES = {"bold": "1", "dim": "2", "red": "31", "green": "32",
+          "yellow": "33", "cyan": "36"}
+MATCH_COLOR = {"Strong match": "green", "Partial match": "yellow", "Weak match": "red"}
+RISK_COLOR = {"Low": "green", "Medium": "yellow", "High": "red"}
+CONFIDENCE_COLOR = {"High": "green", "Medium": "yellow", "Low": "red"}
+WIDTH = 68
+
+
+def paint(text, *styles):
+    if not USE_COLOR:
+        return str(text)
+    codes = ";".join(STYLES[s] for s in styles)
+    return f"\033[{codes}m{text}\033[0m"
+
+
+def bar(value, color, width=20):
+    filled = round(width * max(0, min(value, 100)) / 100)
+    return "[" + paint("#" * filled, color) + paint("-" * (width - filled), "dim") + "]"
+
+
+def warning_line(text):
+    # risk reasons carry their points, e.g. "Accident history (+30)"
+    return paint(f"      ! {text}", "red" if "(+" in text else "yellow")
 
 def print_banner():
     # TODO: Come up with app name and use
@@ -117,35 +147,63 @@ def validate_input(raw, spec):
 
 
 def display(results):
-    """Print the recommendations after AI + business logic checks"""
+    """Print the ranked recommendations with colour."""
     if not results:
-        print("\nNo suitable cars found.")
+        print("\n" + paint("No suitable cars found.", "yellow"))
         return
 
-    for i, r in enumerate(results, 1):
-        price = f"S${r['price']:,.0f}" if r["price"] is not None else "price unknown"
-        print("\n" + "=" * 60)
-        print(f"{i}. {r['title']}  ({r['platform']})")
-        print(f"   {price}")
-        print(f"   {r['url']}")
-        print(f"   Result: {r['route']}  |  Match score: {r['match_score']}")
-        print(f"   Risk: {r['risk_category']} ({r['risk_score']})")
+    print("\n" + paint("=" * WIDTH, "cyan"))
+    print(paint(f"  TOP {len(results)} RECOMMENDATIONS", "bold", "cyan"))
+    print(paint("=" * WIDTH, "cyan"))
 
-        if r["reject_reasons"]:
-            print("   Rejected because:")
+    print(paint(f"  {'#':<3}{'RANK':<7}{'MATCH':<7}{'RISK':<6}{'CONF':<6}CAR", "dim"))
+    for r in results:
+        title = r["title"] if len(r["title"]) <= 34 else r["title"][:31] + "..."
+        print(f"  {r['rank']:<3}"
+              + paint(f"{r['rank_score']:<7}", "bold")
+              + paint(f"{r['match_score']:<7.0f}", MATCH_COLOR[r["match_band"]])
+              + paint(f"{r['risk_score']:<6}", RISK_COLOR[r["risk_category"]])
+              + paint(f"{r['confidence']:<6}", CONFIDENCE_COLOR[r["confidence_band"]])
+              + title)
+
+    for r in results:
+        price = f"S${r['price']:,.0f}" if r["price"] is not None else "price unknown"
+        pick = paint("  [AI pick]", "cyan") if r.get("ai_picked") else ""
+        print("\n" + paint("-" * WIDTH, "dim"))
+        print(paint(f"#{r['rank']}  {r['title']}", "bold") + pick)
+        print(f"    {paint(r['platform'], 'cyan')}  |  {paint(price, 'bold')}")
+        print(paint(f"    {r['url']}", "dim"))
+
+        print()
+        print(f"    {'Overall':<12}" + paint(r["risk_label"], "bold", RISK_COLOR[r["risk_category"]]))
+        print(f"    {'Preference':<12}{bar(r['match_score'], MATCH_COLOR[r['match_band']])} "
+              f"{r['match_score']:>5.0f}  " + paint(r["match_band"], MATCH_COLOR[r["match_band"]]))
+        print(f"    {'Risk':<12}{bar(r['risk_score'], RISK_COLOR[r['risk_category']])} "
+              f"{r['risk_score']:>5}  " + paint(r["risk_category"], RISK_COLOR[r["risk_category"]]))
+        print(f"    {'Confidence':<12}{bar(r['confidence'], CONFIDENCE_COLOR[r['confidence_band']])} "
+              f"{r['confidence']:>5}  " + paint(r["confidence_band"], CONFIDENCE_COLOR[r["confidence_band"]]))
+        print(f"    {'Rank score':<12}" + paint(r["rank_score"], "bold"))
+
+        if r.get("reject_reasons"):
+            print("\n" + paint("    Rejected because:", "bold", "red"))
             for reason in r["reject_reasons"]:
-                print(f"     - {reason}")
-        if r["match_flags"]:
-            print("   Doesn't match your preferences:")
-            for flag in r["match_flags"]:
-                print(f"     - {flag}")
-        if r["risk_reasons"]:
-            print("   Risk factors:")
-            for reason in r["risk_reasons"]:
-                print(f"     - {reason}")
-        if r["unknown_fields"]:
-            print(f"   Not stated in listing: {', '.join(r['unknown_fields'])}")
-        print(f"   AI says: {r['ai_reason']}")
+                print(paint(f"      - {reason}", "red"))
+
+        if r.get("warnings"):
+            print("\n    Warnings:")
+            for warning in r["warnings"]:
+                print(warning_line(warning))
+
+        if r.get("unknown_fields"):
+            print(paint("\n    Could not verify: " + ", ".join(r["unknown_fields"]), "dim"))
+
+        if r.get("ai_reason"):
+            print("\n    Why the AI picked it:")
+            print(paint(textwrap.fill(r["ai_reason"], width=WIDTH - 10,
+                                      initial_indent="      ",
+                                      subsequent_indent="      "), "cyan"))
+
+    print("\n" + paint("=" * WIDTH, "cyan"))
 
 
 def print_json(c):

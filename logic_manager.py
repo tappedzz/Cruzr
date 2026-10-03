@@ -44,6 +44,8 @@ MAX_RISK = 100
 LOW_RISK_MAX = 29                # 0-29 Low, 30-59 Medium, 60-100 High
 MEDIUM_RISK_MAX = 59
 
+UNVERIFIED_LIMIT = 2
+
 # Risk points for each issue the AI can report (keys from schemas.OTHER_ISSUE_TYPES)
 ISSUE_RISK = {
     "flood_damage": 20,
@@ -72,10 +74,11 @@ ISSUE_LABELS = {
     "aircon": "Aircon not cold",
 }
 
-CONFIDENCE_WEIGHTS = {            # sums to 100
-    "accident_history": 20, "service_records": 20, "coe_left_months": 15,
-    "mileage_km": 10, "reg_date": 10, "owners": 10,
+CONFIDENCE_WEIGHTS = {
+    "accident_history": 15, "service_records": 15, "coe_left_months": 10,
+    "mileage_km": 10, "reg_date": 5, "owners": 10,
     "price": 5, "transmission": 5, "fuel_type": 5,
+    "seats": 10, "car_type": 10,
 }
 
 CONFIDENCE_HIGH_MIN = 70
@@ -89,8 +92,7 @@ MIN_COE_YEARS_BY_CHOICE = {"A": 7, "B": 4, "C": None}        # None = no minimum
 MIN_YEAR_BY_CHOICE = {"A": 2022, "B": 2018, "C": None}
 TRANSMISSION_BY_CHOICE = {"A": "auto", "B": "manual", "C": None}
 
-REG_DATE_FORMAT = "%d %b %Y"     # '28 Jul 2020', as normalized by data_manager
-BUDGET_TOLERANCE_PCT = 10  
+REG_DATE_FORMAT = "%d %b %Y"     # '28 Jul 2020', as normalized by data_manager 
 
 # ---------------------------------------------------------------------------
 # User preference helpers: turn user_input answers into values.
@@ -221,16 +223,6 @@ def percent_over(value, limit):
     if not limit:
         return 0
     return max((value - limit) / limit * 100, 0)
-
-def check_budget_reject(record, user_input):
-    price = record.get("price")
-    budget = user_input.get("budget")
-    if price is None or not budget:
-        return None
-    over = percent_over(price, budget)
-    if over > BUDGET_TOLERANCE_PCT:
-        return f"{over:.0f}% over budget (S${price:,.0f} vs S${budget:,.0f})"
-    return None
 
 def check_hard_constraints(record, user_input):
     """No hard rejects for now. Budget is a graded range."""
@@ -384,9 +376,9 @@ SOFT_CHECKS = [
     penalty_brand, penalty_seats,
 ]
 
-def match_band(match_score):
+def match_band(match_score, unverified=0):
     if match_score >= STRONG_MATCH_MIN:
-        return "Strong match"
+        return "Partial match" if unverified >= UNVERIFIED_LIMIT else "Strong match"
     if match_score >= PARTIAL_MATCH_MIN:
         return "Partial match"
     return "Weak match"
