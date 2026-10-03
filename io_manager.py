@@ -116,9 +116,36 @@ def validate_input(raw, spec):
     return value
 
 
-def display(record):
-    """Print the recommendations after AI + Business Logic filters"""
-    raise NotImplementedError  # TODO
+def display(results):
+    """Print the recommendations after AI + business logic checks"""
+    if not results:
+        print("\nNo suitable cars found.")
+        return
+
+    for i, r in enumerate(results, 1):
+        price = f"S${r['price']:,.0f}" if r["price"] is not None else "price unknown"
+        print("\n" + "=" * 60)
+        print(f"{i}. {r['title']}  ({r['platform']})")
+        print(f"   {price}")
+        print(f"   {r['url']}")
+        print(f"   Result: {r['route']}  |  Match score: {r['match_score']}")
+        print(f"   Risk: {r['risk_category']} ({r['risk_score']})")
+
+        if r["reject_reasons"]:
+            print("   Rejected because:")
+            for reason in r["reject_reasons"]:
+                print(f"     - {reason}")
+        if r["match_flags"]:
+            print("   Doesn't match your preferences:")
+            for flag in r["match_flags"]:
+                print(f"     - {flag}")
+        if r["risk_reasons"]:
+            print("   Risk factors:")
+            for reason in r["risk_reasons"]:
+                print(f"     - {reason}")
+        if r["unknown_fields"]:
+            print(f"   Not stated in listing: {', '.join(r['unknown_fields'])}")
+        print(f"   AI says: {r['ai_reason']}")
 
 
 def print_json(c):

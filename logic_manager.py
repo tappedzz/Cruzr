@@ -536,3 +536,17 @@ def evaluate(record, user_input, today=None):
     }
     evaluation["route"] = route(evaluation)
     return evaluation
+
+def evaluate_recommendations(ai_response, listings, user_input, today=None):
+    by_id = {listing["id"]: listing for listing in listings}
+    results = []
+    for item in ai_response.get("recommended", []):
+        listing = by_id.get(item["id"])
+        if listing is None:
+            continue  # AI returned an id that isn't in the listings
+        evaluation = evaluate(dict(listing), user_input, today)
+        evaluation["ai_reason"] = item["reason"]
+        results.append(evaluation)
+
+    results.sort(key=lambda e: (e["rejected"], -e["match_score"], e["risk_score"]))
+    return results

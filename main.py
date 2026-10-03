@@ -14,9 +14,9 @@ def main():
     # io.print_json(listings[0])
 
     ai_response = ai.enrich(user_input, listings)
-    record = logic.evaluate(ai_response)
-    data.save(record)
-    io.display(record)
+    results = logic.evaluate_recommendations(ai_response, listings, user_input)
+    data.save(results)
+    io.display(results)
 
 if __name__ == "__main__":
     main()
