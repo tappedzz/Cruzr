@@ -26,10 +26,10 @@ TRANSMISSION_PENALTY = 10
 CAR_TYPE_PENALTY = 10
 FUEL_TYPE_PENALTY = 5
 BRAND_PENALTY = 5
+SEATS_PENALTY = 20
 
 STRONG_MATCH_MIN = 91            # 91-100 Strong match (everything fits or one small miss)
 PARTIAL_MATCH_MIN = 65           # 65-90 Partial match (one big miss), below 65 Weak match
-SEATS_PENALTY = 20
 
 # Risk scoring
 ACCIDENT_RISK = 30
@@ -71,11 +71,6 @@ ISSUE_LABELS = {
     "tyres": "Tyres need changing",
     "aircon": "Aircon not cold",
 }
-
-CONFIDENCE_FIELDS = [
-    "price", "mileage_km", "reg_date", "coe_left_months",
-    "transmission", "fuel_type", "car_type", "owners",
-    "seats", "accident_history", "service_records"]
 
 CONFIDENCE_WEIGHTS = {            # sums to 100
     "accident_history": 20, "service_records": 20, "coe_left_months": 15,
@@ -134,15 +129,8 @@ def preferred_car_types(user_input):
     car_types = user_input.get("car_type")
     return car_types if car_types else None
 
-
 def preferred_max_mileage(user_input):
     return user_input.get("max_mileage") or None   # 0 or missing -> no limit
-
-def percent_over(value, limit):
-    if not limit:
-        return 0
-    return max((value - limit) / limit * 100, 0)
-
 
 def preferred_fuel_type(user_input):
     fuel_type = user_input.get("fuel_type")
@@ -230,9 +218,9 @@ def listing_brand(record):
 # ---------------------------------------------------------------------------
 
 def percent_over(value, limit):
-    """How far value is above limit, in percent (0 if not above)."""
+    if not limit:
+        return 0
     return max((value - limit) / limit * 100, 0)
-
 
 def check_budget_reject(record, user_input):
     price = record.get("price")
@@ -243,7 +231,6 @@ def check_budget_reject(record, user_input):
     if over > BUDGET_TOLERANCE_PCT:
         return f"{over:.0f}% over budget (S${price:,.0f} vs S${budget:,.0f})"
     return None
-
 
 def check_hard_constraints(record, user_input):
     """Only a price beyond the tolerance rejects a listing."""
@@ -277,7 +264,6 @@ def fuel_category(fuel_type):
         return "petrol"
     return fuel_type
 
-
 def penalty_budget(record, user_input):
     price = record.get("price")
     budget = user_input.get("budget")
@@ -290,7 +276,6 @@ def penalty_budget(record, user_input):
         return NO_PENALTY
     penalty = min(over * BUDGET_PENALTY_PER_PCT, BUDGET_MAX_PENALTY)
     return (penalty, f"Above budget by {over:.1f}% (S${price - budget:,.0f})", None)
-
 
 def penalty_coe(record, user_input):
     min_years = preferred_min_coe_years(user_input)
@@ -305,7 +290,6 @@ def penalty_coe(record, user_input):
     penalty = min(short * COE_PENALTY_PER_YEAR, COE_MAX_PENALTY)
     return (penalty, f"COE {short:.1f} years short of your {min_years}-year minimum", None)
 
-
 def penalty_mileage(record, user_input):
     max_mileage = preferred_max_mileage(user_input)
     if max_mileage is None:
@@ -319,7 +303,6 @@ def penalty_mileage(record, user_input):
     penalty = min(over * MILEAGE_PENALTY_PER_PCT, MILEAGE_MAX_PENALTY)
     return (penalty, f"Mileage {mileage:,.0f} km is {over:.0f}% above your {max_mileage:,.0f} km maximum", None)
 
-
 def penalty_year(record, user_input):
     min_year = preferred_min_year(user_input)
     if min_year is None:
@@ -332,7 +315,6 @@ def penalty_year(record, user_input):
         return NO_PENALTY
     penalty = min(years_older * YEAR_PENALTY_PER_YEAR, YEAR_MAX_PENALTY)
     return (penalty, f"Registered {reg_year}, {years_older} years older than your {min_year} minimum", None)
-
 
 def penalty_transmission(record, user_input):
     wanted = preferred_transmission(user_input)
@@ -361,7 +343,6 @@ def penalty_car_type(record, user_input):
         return (CAR_TYPE_PENALTY, f"Car type is {car_type}, you want {', '.join(wanted)}", None)
     return NO_PENALTY
 
-
 def penalty_fuel_type(record, user_input):
     wanted = fuel_category(preferred_fuel_type(user_input))
     if wanted is None:
@@ -372,7 +353,6 @@ def penalty_fuel_type(record, user_input):
     if fuel_type != wanted:
         return (FUEL_TYPE_PENALTY, f"Fuel type is {fuel_type}, you prefer {wanted}", None)
     return NO_PENALTY
-
 
 def penalty_brand(record, user_input):
     wanted = preferred_brand(user_input)
@@ -548,7 +528,6 @@ def calculate_risk(record, today=None):
 
     return min(risk, MAX_RISK), reasons
 
-
 def classify_risk(risk_score):
     if risk_score <= LOW_RISK_MAX:
         return "Low"
@@ -561,24 +540,18 @@ def classify_risk(risk_score):
 # Pipeline functions called by main.py
 # ---------------------------------------------------------------------------
 
-def score(record, user_input):
-    """Match score (0-100) of one AI-enriched listing, used for ranking."""
-    return match_preferences(record, user_input)["match_score"]
-
-
 def route(evaluation):
     """Outcome path for an evaluated listing: 'Rejected' or its match band."""
     if evaluation["rejected"]:
         return "Rejected"
     return evaluation["match_band"]
 
-
 def evaluate(record, user_input, today=None):
-    """Run all business rules on one AI-enriched listing and return the
-    decision dict that data_manager saves and io_manager displays.
-    `today` can be fixed for repeatable tests."""
     match = match_preferences(record, user_input)
     risk_score, risk_reasons = calculate_risk(record, today)
+    confidence = calculate_confidence(record)
+    band = confidence_band(confidence)
+    risk_category = classify_risk(risk_score)
 
     evaluation = {
         "platform": record.get("platform"),
@@ -588,11 +561,17 @@ def evaluate(record, user_input, today=None):
         "price": record.get("price"),
         **match,
         "risk_score": risk_score,
-        "risk_category": classify_risk(risk_score),
+        "risk_category": risk_category,
         "risk_reasons": risk_reasons,
+        "confidence": confidence,
+        "confidence_band": band,
+        "risk_label": f"{risk_category} risk, {band.lower()} confidence",
+        "warnings": build_warnings(record, user_input, match, risk_reasons, confidence),
+        "rank_score": rank_score(match["match_score"], risk_score, confidence),
     }
     evaluation["route"] = route(evaluation)
     return evaluation
+
 
 def evaluate_recommendations(ai_response, listings, user_input, today=None):
     by_id = {listing["id"]: listing for listing in listings}
@@ -600,12 +579,12 @@ def evaluate_recommendations(ai_response, listings, user_input, today=None):
     for item in ai_response.get("recommended", []):
         listing = by_id.get(item["id"])
         if listing is None:
-            continue  # AI returned an id that isn't in the listings
+            continue
         evaluation = evaluate(dict(listing), user_input, today)
         evaluation["ai_reason"] = item["reason"]
         results.append(evaluation)
 
-        results.sort(key=lambda e: (e["rejected"],
-                                -(e["match_score"] * e["confidence"] / 100),
-                                e["risk_score"]))
+    results.sort(key=lambda e: (e["rejected"], -e["rank_score"]))
+    for rank, result in enumerate(results, 1):
+        result["rank"] = rank
     return results
