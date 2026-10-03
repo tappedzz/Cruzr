@@ -88,13 +88,13 @@ def validate_input(raw, spec):
     #set range for number
     if "min" in spec and "max" in spec:
         if not (spec["min"]<=value <= spec["max"]):
-            raise ValueError(f"Please enter a valid number between {spec["min"]:,} and {spec["max"]:,}.")
+            raise ValueError(f"Please enter a valid number between {spec['min']:,} and {spec['max']:,}.")
 
     # test for MCQs
     length = spec.get("len") 
     if length:
         if raw.upper() not in spec["choices"].keys():
-            raise ValueError(f"Invalid choice '{raw}', Please enter one of this {[x for x in spec["choices"].keys()]}")
+            raise ValueError(f"Invalid choice '{raw}', Please enter one of this {[x for x in spec['choices'].keys()]}")
         else:
             value = spec["choices"][raw.upper()]
             return value
