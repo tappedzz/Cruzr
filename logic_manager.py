@@ -412,14 +412,49 @@ def match_band(match_score):
     return "Weak match"
 
 def calculate_confidence(record):
-    """% of the key fields the rules need that the listing actually states."""
-    known = 0
-    for field in CONFIDENCE_FIELDS:
+    """Weighted share of the important data the listing states (0-100)."""
+    total = 0
+    for field, weight in CONFIDENCE_WEIGHTS.items():
         value = listing_owners(record) if field == "owners" else record.get(field)
         if value is not None:
-            known += 1
-    return round(100 * known / len(CONFIDENCE_FIELDS))
+            total += weight
+    return total
 
+def confidence_band(confidence):
+    if confidence >= CONFIDENCE_HIGH_MIN:
+        return "High"
+    if confidence >= CONFIDENCE_MEDIUM_MIN:
+        return "Medium"
+    return "Low"
+
+def rank_score(match_score, risk_score, confidence):
+    base = RANK_MATCH_WEIGHT * match_score + RANK_RISK_WEIGHT * (100 - risk_score)
+    return round(base * (0.5 + 0.5 * confidence / 100), 1)
+
+FLAG_TAGS = {
+    "Transmission": "Transmission mismatch", "Fuel type": "Fuel type mismatch",
+    "Car type": "Car type mismatch", "Brand": "Brand mismatch",
+    "COE": "Short COE", "Only": "Too few seats",
+}
+
+def build_warnings(record, user_input, match, risk_reasons, confidence):
+    warnings = []
+    if percent_over(record.get("price") or 0, user_input.get("budget") or 0) > 0:
+        warnings.append("Above budget")
+    max_km = preferred_max_mileage(user_input)
+    if max_km and percent_over(record.get("mileage_km") or 0, max_km) > 0:
+        warnings.append("Mileage above your maximum")
+    min_year, reg_year = preferred_min_year(user_input), listing_reg_year(record)
+    if min_year and reg_year and reg_year < min_year:
+        warnings.append("Below minimum manufacturing year")
+    for flag in match["match_flags"]:
+        for prefix, tag in FLAG_TAGS.items():
+            if flag.startswith(prefix):
+                warnings.append(tag)
+    warnings.extend(risk_reasons)
+    if confidence < CONFIDENCE_MEDIUM_MIN:
+        warnings.append("Low confidence: key data missing")
+    return warnings
 
 def merge_assessment(listing, assessment):
     """Fill gaps from the AI assessment without overwriting real scraped data."""
