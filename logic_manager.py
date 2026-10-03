@@ -13,7 +13,6 @@ BUDGET_TOLERANCE_PCT = 10        # more than 10% over budget -> reject
 BUDGET_PENALTY_PER_PCT = 2.5     # 5% over -> 12.5, 10% over -> 25
 BUDGET_MAX_PENALTY = 25
 
-COE_REJECT_FRACTION = 0.5        # COE left below half the minimum -> reject
 COE_PENALTY_PER_YEAR = 4
 COE_MAX_PENALTY = 20
 
@@ -30,6 +29,7 @@ BRAND_PENALTY = 5
 
 STRONG_MATCH_MIN = 91            # 91-100 Strong match (everything fits or one small miss)
 PARTIAL_MATCH_MIN = 65           # 65-90 Partial match (one big miss), below 65 Weak match
+SEATS_PENALTY = 20
 
 # Risk scoring
 ACCIDENT_RISK = 30
@@ -77,6 +77,17 @@ CONFIDENCE_FIELDS = [
     "transmission", "fuel_type", "car_type", "owners",
     "seats", "accident_history", "service_records"]
 
+CONFIDENCE_WEIGHTS = {            # sums to 100
+    "accident_history": 20, "service_records": 20, "coe_left_months": 15,
+    "mileage_km": 10, "reg_date": 10, "owners": 10,
+    "price": 5, "transmission": 5, "fuel_type": 5,
+}
+
+CONFIDENCE_HIGH_MIN = 70
+CONFIDENCE_MEDIUM_MIN = 50        # below this is Low
+
+RANK_MATCH_WEIGHT = 0.6
+RANK_RISK_WEIGHT = 0.4
 # What each multiple-choice answer (A/B/C) means as a value
 SEATS_BY_CHOICE = {"A": 5, "B": 7, "C": 8}
 MIN_COE_YEARS_BY_CHOICE = {"A": 7, "B": 4, "C": None}        # None = no minimum
@@ -234,35 +245,10 @@ def check_budget_reject(record, user_input):
     return None
 
 
-def check_seats_reject(record, user_input):
-    wanted = preferred_seats(user_input)
-    seats = record.get("seats")
-    if wanted is None or seats is None:
-        return None
-    if seats < wanted:
-        return f"Only {seats} seats, you need {wanted}"
-    return None
-
-
-def check_coe_reject(record, user_input):
-    min_years = preferred_min_coe_years(user_input)
-    coe_years = listing_coe_years(record)
-    if min_years is None or coe_years is None:
-        return None
-    if coe_years < min_years * COE_REJECT_FRACTION:
-        return f"Only {coe_years:.1f} years of COE left, less than half of your {min_years}-year minimum"
-    return None
-
-
 def check_hard_constraints(record, user_input):
-    """List of reasons to reject the listing. Empty list = not rejected."""
-    checks = [check_budget_reject, check_seats_reject, check_coe_reject]
-    reasons = []
-    for check in checks:
-        reason = check(record, user_input)
-        if reason:
-            reasons.append(reason)
-    return reasons
+    """Only a price beyond the tolerance rejects a listing."""
+    reason = check_budget_reject(record, user_input)
+    return [reason] if reason else []
 
 
 # ---------------------------------------------------------------------------
@@ -401,12 +387,22 @@ def penalty_brand(record, user_input):
         return (BRAND_PENALTY, f"Brand is {brand}, you prefer {wanted}", None)
     return NO_PENALTY
 
+def penalty_seats(record, user_input):
+    wanted = preferred_seats(user_input)
+    if wanted is None:
+        return NO_PENALTY
+    seats = record.get("seats")
+    if seats is None:
+        return (0, None, "seats")
+    if seats < wanted:
+        return (SEATS_PENALTY, f"Only {seats} seats, you need {wanted}", None)
+    return NO_PENALTY
 
 SOFT_CHECKS = [
     penalty_budget, penalty_coe, penalty_mileage, penalty_year,
-    penalty_transmission, penalty_car_type, penalty_fuel_type, penalty_brand,
+    penalty_transmission, penalty_car_type, penalty_fuel_type,
+    penalty_brand, penalty_seats,
 ]
-
 
 def match_band(match_score):
     if match_score >= STRONG_MATCH_MIN:
@@ -448,8 +444,6 @@ def match_preferences(record, user_input):
             unknown_fields.append(unknown)
 
     reject_reasons = check_hard_constraints(record, user_input)
-    if preferred_seats(user_input) is not None and record.get("seats") is None:
-        unknown_fields.append("seats")
     match_score = round(max(100.0 - total_penalty, 0.0), 1)
     return {
         "rejected": len(reject_reasons) > 0,
@@ -458,9 +452,7 @@ def match_preferences(record, user_input):
         "match_band": match_band(match_score),
         "match_flags": flags,
         "unknown_fields": unknown_fields,
-        "confidence": calculate_confidence(record),
     }
-
 
 # ---------------------------------------------------------------------------
 # Risk scoring: points are only added when the issue is confirmed.

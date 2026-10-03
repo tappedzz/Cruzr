@@ -118,8 +118,7 @@ def get_arg(name, cast, default=None):
 
 def main():
     seed = get_arg("--seed", int)
-    count = get_arg("--count", int, 3)
-    fake_ai = "--fake-ai" in sys.argv
+    count = get_arg("--count", int, 5)
 
     user_input = data.load(data.USER_INPUT_FILE) or DEFAULT_USER_INPUT
     print("USER PREFERENCES USED:")
@@ -131,10 +130,7 @@ def main():
     sample = random.sample(listings, min(count, len(listings)))
 
     for n, listing in enumerate(sample, 1):
-        record = dict(listing)
-        if fake_ai:
-            record.update(FAKE_ASSESSMENTS[(n - 1) % len(FAKE_ASSESSMENTS)])
-        show(n, record, logic.evaluate(record, user_input), user_input)
+        show(n, listing, logic.evaluate(listing, user_input), user_input)
 
 
 if __name__ == "__main__":
