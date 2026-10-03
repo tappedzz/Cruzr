@@ -101,21 +101,16 @@ USER_INPUT_SCHEMA = {
 
     },
 
-    "fuel_type":{
+    "fuel_type": {
         "prompt": "Which fuel type do you prefer?",
-        "type" : str,
-        "choices":{
-            'A' : "Petrol",
-            'B' : "Hybrid",
-            'C' : "Electric",
-            'D' : "No preference"
-        },
-
-    "brand":{
+        "type": str,
+        "choices": {'A': "Petrol", 'B': "Hybrid", 'C': "Electric", 'D': "No preference"},
+        "len": 1,
+    },
+    
+    "brand": {
         "prompt": "Do you have any preferred car brand? Leave blank if none",
         "type": str,
-    }
-
     },
 
     "preferences": {

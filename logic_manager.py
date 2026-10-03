@@ -72,6 +72,11 @@ ISSUE_LABELS = {
     "aircon": "Aircon not cold",
 }
 
+CONFIDENCE_FIELDS = [
+    "price", "mileage_km", "reg_date", "coe_left_months",
+    "transmission", "fuel_type", "car_type", "owners",
+    "seats", "accident_history", "service_records"]
+
 # What each multiple-choice answer (A/B/C) means as a value
 SEATS_BY_CHOICE = {"A": 5, "B": 7, "C": 8}
 MIN_COE_YEARS_BY_CHOICE = {"A": 7, "B": 4, "C": None}        # None = no minimum
@@ -410,6 +415,23 @@ def match_band(match_score):
         return "Partial match"
     return "Weak match"
 
+def calculate_confidence(record):
+    """% of the key fields the rules need that the listing actually states."""
+    known = 0
+    for field in CONFIDENCE_FIELDS:
+        value = listing_owners(record) if field == "owners" else record.get(field)
+        if value is not None:
+            known += 1
+    return round(100 * known / len(CONFIDENCE_FIELDS))
+
+
+def merge_assessment(listing, assessment):
+    """Fill gaps from the AI assessment without overwriting real scraped data."""
+    record = dict(listing)
+    for key, value in (assessment or {}).items():
+        if key != "id" and record.get(key) is None:
+            record[key] = value
+    return record
 
 def match_preferences(record, user_input):
     """Run the hard constraints and soft penalties for one listing.
@@ -426,6 +448,8 @@ def match_preferences(record, user_input):
             unknown_fields.append(unknown)
 
     reject_reasons = check_hard_constraints(record, user_input)
+    if preferred_seats(user_input) is not None and record.get("seats") is None:
+        unknown_fields.append("seats")
     match_score = round(max(100.0 - total_penalty, 0.0), 1)
     return {
         "rejected": len(reject_reasons) > 0,
@@ -434,6 +458,7 @@ def match_preferences(record, user_input):
         "match_band": match_band(match_score),
         "match_flags": flags,
         "unknown_fields": unknown_fields,
+        "confidence": calculate_confidence(record),
     }
 
 
@@ -553,5 +578,7 @@ def evaluate_recommendations(ai_response, listings, user_input, today=None):
         evaluation["ai_reason"] = item["reason"]
         results.append(evaluation)
 
-    results.sort(key=lambda e: (e["rejected"], -e["match_score"], e["risk_score"]))
+        results.sort(key=lambda e: (e["rejected"],
+                                -(e["match_score"] * e["confidence"] / 100),
+                                e["risk_score"]))
     return results

@@ -51,14 +51,17 @@ def build_prompt(user_input, listings):
     # car_type is a multi-select list of lowercase type strings
     car_types = ", ".join(user_input["car_type"])
 
-    USER_PREFS = f"The user is looking for the following car type(s): {car_types}.\n" \
-                 f"The user has a maximum budget of SGD {user_input['budget']:,.0f}.\n" \
-                 f"Fuel economy preference: {user_input['fuel_economy']}\n" \
-                 f"Seating preference: {user_input['seater']}\n" \
-                 f"Transmission preference: {user_input['transmission']}\n" \
-                 f"Minimum manufacturing year preference: {user_input['manufacturing_year']}\n" \
-                 f"Remaining COE preference: {user_input['coe']}\n" \
-                 f"Other preferences: {user_input['preferences']}\n"
+    USER_PREFS =f"The user is looking for the following car type(s): {car_types}.\n" \
+                f"The user has a maximum budget of SGD {user_input['budget']:,.0f}.\n" \
+                f"Fuel economy preference: {user_input['fuel_economy']}\n" \
+                f"Seating preference: {user_input['seater']}\n" \
+                f"Transmission preference: {user_input['transmission']}\n" \
+                f"Minimum manufacturing year preference: {user_input['manufacturing_year']}\n" \
+                f"Remaining COE preference: {user_input['coe']}\n" \
+                f"Maximum mileage: {user_input['max_mileage'] or 'no limit'} km\n" \
+                f"Fuel type preference: {user_input['fuel_type']}\n" \
+                f"Preferred brand: {user_input['brand'] or 'none'}\n" \
+                f"Other preferences: {user_input['preferences']}\n"
 
     prompt = BASE_PROMPT + USER_PREFS \
     + f"\n\n== AVAILABLE LISTINGS ==\n {format_listings(listings)}\n\n" \
@@ -69,7 +72,7 @@ def build_prompt(user_input, listings):
 
 
 def call_api(prompt):
-    # TODO: timeouts
+    response = None
     for _ in range(MAX_ATTEMPTS):
         try:
             response = requests.post(

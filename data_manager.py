@@ -13,11 +13,10 @@ AGGREGATED_LISTINGS = "data/aggregated_listings.json"
 
 def load(path=DATA_FILE):
     try:
-        with open(path, 'r') as f:
-            contents = json.load(f)
-    except:
-        contents = None
-    return contents
+        with open(path, 'r', encoding='utf-8') as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return None
 
 
 def save(record, path=DATA_FILE):
