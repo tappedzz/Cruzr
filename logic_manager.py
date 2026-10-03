@@ -113,7 +113,6 @@ def preferred_min_year(user_input):
 def preferred_transmission(user_input):
     return _answer_value(user_input, "transmission", TRANSMISSION_BY_CHOICE)
 
-
 def preferred_car_types(user_input):
     """List of lowercase car types, e.g. ['suv', 'mpv']."""
     car_types = user_input.get("car_type")
@@ -121,15 +120,19 @@ def preferred_car_types(user_input):
 
 
 def preferred_max_mileage(user_input):
-    """Not asked yet by io_manager -> None until the question is added."""
-    return user_input.get("max_mileage_km")
+    return user_input.get("max_mileage") or None   # 0 or missing -> no limit
+
+def percent_over(value, limit):
+    if not limit:
+        return 0
+    return max((value - limit) / limit * 100, 0)
 
 
 def preferred_fuel_type(user_input):
-    """Not asked yet by io_manager -> None until the question is added."""
     fuel_type = user_input.get("fuel_type")
-    return fuel_type.lower() if fuel_type else None
-
+    if not fuel_type or "no preference" in fuel_type.lower():
+        return None
+    return fuel_type.lower()
 
 def preferred_brand(user_input):
     """Not asked yet by io_manager -> None until the question is added."""
@@ -351,6 +354,8 @@ def penalty_transmission(record, user_input):
         return (TRANSMISSION_PENALTY, f"Transmission is {transmission}, you prefer {wanted}", None)
     return NO_PENALTY
 
+def _squash(text):
+    return text.lower().replace(" ", "").replace("-", "")
 
 def penalty_car_type(record, user_input):
     wanted = preferred_car_types(user_input)
@@ -361,7 +366,7 @@ def penalty_car_type(record, user_input):
         return (0, None, "car type")
     car_type = car_type.lower()
     # 'in' so that sgcarmart types like 'Luxury Sedan' still match 'sedan'
-    if not any(wanted_type in car_type for wanted_type in wanted):
+    if not any(_squash(w) in _squash(car_type) for w in wanted):
         return (CAR_TYPE_PENALTY, f"Car type is {car_type}, you want {', '.join(wanted)}", None)
     return NO_PENALTY
 
