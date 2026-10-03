@@ -90,7 +90,7 @@ MIN_YEAR_BY_CHOICE = {"A": 2022, "B": 2018, "C": None}
 TRANSMISSION_BY_CHOICE = {"A": "auto", "B": "manual", "C": None}
 
 REG_DATE_FORMAT = "%d %b %Y"     # '28 Jul 2020', as normalized by data_manager
-
+BUDGET_TOLERANCE_PCT = 10  
 
 # ---------------------------------------------------------------------------
 # User preference helpers: turn user_input answers into values.
@@ -233,9 +233,8 @@ def check_budget_reject(record, user_input):
     return None
 
 def check_hard_constraints(record, user_input):
-    """Only a price beyond the tolerance rejects a listing."""
-    reason = check_budget_reject(record, user_input)
-    return [reason] if reason else []
+    """No hard rejects for now. Budget is a graded range."""
+    return []
 
 
 # ---------------------------------------------------------------------------
@@ -275,7 +274,8 @@ def penalty_budget(record, user_input):
     if over == 0:
         return NO_PENALTY
     penalty = min(over * BUDGET_PENALTY_PER_PCT, BUDGET_MAX_PENALTY)
-    return (penalty, f"Above budget by {over:.1f}% (S${price - budget:,.0f})", None)
+    label = "Above budget" if over <= BUDGET_TOLERANCE_PCT else "Well above budget"
+    return (penalty, f"{label} by {over:.1f}% (S${price - budget:,.0f})", None)
 
 def penalty_coe(record, user_input):
     min_years = preferred_min_coe_years(user_input)
@@ -419,7 +419,10 @@ FLAG_TAGS = {
 
 def build_warnings(record, user_input, match, risk_reasons, confidence):
     warnings = []
-    if percent_over(record.get("price") or 0, user_input.get("budget") or 0) > 0:
+    over = percent_over(record.get("price") or 0, user_input.get("budget") or 0)
+    if over > BUDGET_TOLERANCE_PCT:
+        warnings.append("Well above budget")
+    elif over > 0:
         warnings.append("Above budget")
     max_km = preferred_max_mileage(user_input)
     if max_km and percent_over(record.get("mileage_km") or 0, max_km) > 0:
