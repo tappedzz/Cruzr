@@ -23,6 +23,9 @@ import time
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+import ssl, certifi
+
+ctx = ssl.create_default_context(cafile=certifi.where())
 
 LISTING_URL = "https://www.sgcarmart.com/used_cars/listing.php?BRSR={offset}&ORD=2"
 CARS_PER_PAGE = 20
@@ -41,7 +44,7 @@ def get(url, retries=3):
         try:
             req = urllib.request.Request(url, headers={
                 "User-Agent": UA, "Accept-Language": "en-SG,en;q=0.9"})
-            with urllib.request.urlopen(req, timeout=60) as resp:
+            with urllib.request.urlopen(req, timeout=60, context=ctx) as resp:
                 return resp.read().decode("utf-8", errors="replace")
         except Exception as exc:
             print(f"  attempt {attempt}/{retries} failed: {exc}")
