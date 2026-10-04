@@ -6,7 +6,18 @@ import re
 def print_banner():
     # TODO: Come up with app name and use
     # https://patorjk.com/software/taag/
-    raise NotImplementedError  # TODO
+    BANNER = r"""
+  /$$$$$$                                         
+ /$$__  $$                                        
+| $$  \__/  /$$$$$$  /$$   /$$ /$$$$$$$$  /$$$$$$ 
+| $$       /$$__  $$| $$  | $$|____ /$$/ /$$__  $$
+| $$      | $$  \__/| $$  | $$   /$$$$/ | $$  \__/
+| $$    $$| $$      | $$  | $$  /$$__/  | $$      
+|  $$$$$$/| $$      |  $$$$$$/ /$$$$$$$$| $$      
+ \______/ |__/       \______/ |________/|__/      
+"""
+    print(BANNER)
+    print("Welcome to an AI-powered car recommendation system.\n"+"="*80)
 
 
 def collect_input():

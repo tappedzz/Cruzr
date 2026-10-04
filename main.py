@@ -6,7 +6,7 @@ import data_manager as data
 def main():
 
     
-
+    io.print_banner()
     user_input = io.collect_input()
     if not user_input:
         io.display(data.load())
