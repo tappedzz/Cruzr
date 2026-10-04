@@ -41,7 +41,8 @@ USER_INPUT_SCHEMA = {
         {
             'A': "High efficiency (35+ MPG / 6.7 L/100km or better) — prioritizing lower fuel costs and environmental impact",
             'B': "Moderate efficiency (25-35 MPG / 8-9.4 L/100km) — balancing fuel economy with performance and features",
-            'C': "Standard efficiency (under 25 MPG / over 9.4 L/100km) — prioritizing other factors such as power, size, or capability over fuel economy"
+            'C': "Standard efficiency (under 25 MPG / over 9.4 L/100km) — prioritizing other factors such as power, size, or capability over fuel economy",
+            'D': "No preference"
         },
         "type": str,
         "len": 1,
@@ -52,7 +53,8 @@ USER_INPUT_SCHEMA = {
         {
             'A': 'Compact (5-seater)',
             'B': 'Mid-size (7-seater)',
-            'C': 'Large (8+ seater)'
+            'C': 'Large (8+ seater)',
+            'D': "No preference",
         },
         "type": str,
         "len": 1
@@ -74,7 +76,8 @@ USER_INPUT_SCHEMA = {
         {
             'A': "Recent models only (2022 and newer)",
             'B': "Mid-range years (2018-2021)",
-            'C': "Older models acceptable (2017 and older)"
+            'C': "Older models acceptable (2017 and older)",
+            'D': "No preference",
         },
         "type": str,
         "len": 1
@@ -86,7 +89,7 @@ USER_INPUT_SCHEMA = {
         {
             'A': "High remaining COE (7+ years remaining)",
             'B': "Moderate remaining COE (4-7 years remaining)",
-            'C': "Any remaining COE is acceptable (less than 4 years)"
+            'C': "Any remaining COE is acceptable (0-10 years remaining)"
         },
         "type": str,
         "len": 1

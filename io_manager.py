@@ -18,6 +18,13 @@ def collect_input():
     # then the last input is free text for any other user preferences
     record = {}
 
+    new_or_load = input("Do you want to load your previous recommendations or search for new cars?" \
+                        "\n1) Load recommendations\
+                        \n2) Search for new recommendations\n")
+
+    if new_or_load == '1':
+        return 0
+
     for field_name, spec in schemas.USER_INPUT_SCHEMA.items():
         while True:
             try:
@@ -112,6 +119,8 @@ def validate_input(raw, spec):
     if check_car:
         if not set(value).issubset(car_types):
             raise ValueError(f"Invalid Car Type '{value}'. Please select existing cars type")
+
+    
 
     return value
 

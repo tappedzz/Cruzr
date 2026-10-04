@@ -4,7 +4,13 @@ import logic_manager as logic
 import data_manager as data
 
 def main():
+
+    
+
     user_input = io.collect_input()
+    if not user_input:
+        io.display(data.load())
+        return
     data.save_user_input(user_input) #new
 
     # io.print_json(user_input)
