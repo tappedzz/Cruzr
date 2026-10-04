@@ -177,7 +177,6 @@ def validate_response(data):
     for field in AI_RESPONSE_SCHEMA["required"]:
         if field not in data:
             raise ValueError(f"AI response is missing required field: {field}")
-        
     recommended = data["recommended"]
     if not isinstance(recommended, list):
         raise ValueError("AI response 'recommended' must be a list")
@@ -192,8 +191,40 @@ def validate_response(data):
         for field in item_schema["required"]:
             if field not in item:
                 raise ValueError(f"Recommendation {index} is missing required field: {field}")
+
+        #core fields are strings
+        for field in ("platform", "id", "reason"):
             if not isinstance(item[field], str):
                 raise ValueError(f"Recommendation {index} field '{field}' must be a string")
+
+        # assessment fields
+        # If not null, check type matches schema
+        if item["accident_history"] is not None \
+                and not isinstance(item["accident_history"], bool):
+            raise ValueError(f"Recommendation {index} field 'accident_history' must be a boolean or null")
+
+        if item["service_records"] is not None \
+                and item["service_records"] not in ("full", "partial", "none"):
+            raise ValueError(f"Recommendation {index} field 'service_records' must be 'full', 'partial', 'none' or null")
+
+        if item["num_owners"] is not None \
+                and not (isinstance(item["num_owners"], int) and not isinstance(item["num_owners"], bool)):
+            raise ValueError(f"Recommendation {index} field 'num_owners' must be an integer or null")
+
+        if item["car_type"] is not None and item["car_type"] not in CAR_TYPES:
+            raise ValueError(f"Recommendation {index} field 'car_type' must be one of {CAR_TYPES} or null")
+
+        if item["seats"] is not None \
+                and not (isinstance(item["seats"], int) and not isinstance(item["seats"], bool)):
+            raise ValueError(f"Recommendation {index} field 'seats' must be an integer or null")
+
+        other_issues = item["other_issues"]
+        if not isinstance(other_issues, list) \
+                or any(not isinstance(issue, str) for issue in other_issues):
+            raise ValueError(f"Recommendation {index} field 'other_issues' must be a list of strings")
+        unknown_issues = [issue for issue in other_issues if issue not in OTHER_ISSUE_TYPES]
+        if unknown_issues:
+            raise ValueError(f"Recommendation {index} has unknown other_issues: {unknown_issues}")
 
     return data
 
