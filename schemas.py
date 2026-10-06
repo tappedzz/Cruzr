@@ -7,6 +7,17 @@ Define the boundary so we know what each module expects from another
 """
 
 USER_INPUT_SCHEMA = {
+
+    "new_or_load":{
+        "prompt":"Do you want to load your previous recommendations or search for new cars?",
+        "choices":{
+            'A' : "Load Recommendation",
+            'B' : "Search for new recommendations"
+        },
+        "type": str,
+        "len": 1,
+
+    },
     "car_type": {
         "prompt": "What type of car are you looking for? Pick as many following: e.g. 'SUV, MPV'" ,
         "choices":

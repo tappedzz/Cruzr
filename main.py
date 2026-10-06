@@ -8,7 +8,7 @@ def main():
     
     io.print_banner()
     user_input = io.collect_input()
-    if not user_input:
+    if len(user_input) == 1:
         io.display(data.load())
         return
     data.save_user_input(user_input) #new
