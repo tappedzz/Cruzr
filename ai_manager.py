@@ -193,7 +193,7 @@ def enrich(user_input, listings):
     prompt = build_prompt(user_input, listings)
     response = call_api(prompt)
 
-    print("API response: " + response)
+    print(f"API response: {response}")
 
     response = parse_response(response)
     print("parse: " + str(response))
