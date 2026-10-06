@@ -2,7 +2,7 @@ import os
 from dotenv import load_dotenv
 import requests
 import json
-from schemas import AI_RESPONSE_SCHEMA
+from schemas import AI_RESPONSE_SCHEMA, CAR_TYPES, OTHER_ISSUE_TYPES
 
 load_dotenv()
 API_KEY = os.getenv("OPENROUTER_API_KEY")
@@ -46,6 +46,19 @@ def format_listings(listings):
 BASE_PROMPT = "Recommend 1 to 5 cars from the available listings " \
               "that best matches the users preferences.\n\n"
 
+ASSESSMENT_INSTRUCTIONS = (
+    "For each recommended car, report these facts from its listing only:\n"
+    "- accident_history: true if accidents/collision/crash damage are "
+    "mentioned, false only if explicitly accident-free, else null.\n"
+    "- service_records: 'full' for complete records, 'partial' for some "
+    "servicing, 'none' only if explicitly stated, else null.\n"
+    "- num_owners / seats: number if stated, else null.\n"
+    "- car_type: one of " + ", ".join(CAR_TYPES) + ", else null.\n"
+    "- other_issues: any of " + ", ".join(OTHER_ISSUE_TYPES) +
+    " mentioned, else empty list.\n"
+    "Use null when unstated; never guess or downplay problems.\n\n"
+)
+
 def build_prompt(user_input, listings):
 
     # car_type is a multi-select list of lowercase type strings
@@ -63,7 +76,7 @@ def build_prompt(user_input, listings):
                 f"Preferred brand: {user_input['brand'] or 'none'}\n" \
                 f"Other preferences: {user_input['preferences']}\n"
 
-    prompt = BASE_PROMPT + USER_PREFS \
+    prompt = BASE_PROMPT + ASSESSMENT_INSTRUCTIONS + USER_PREFS \
     + f"\n\n== AVAILABLE LISTINGS ==\n {format_listings(listings)}\n\n" \
     + "== END OF LISTINGS =="
 
@@ -164,13 +177,9 @@ def validate_response(data):
     for field in AI_RESPONSE_SCHEMA["required"]:
         if field not in data:
             raise ValueError(f"AI response is missing required field: {field}")
-        
-    #checks that the recommended field is a list and the reasoning field is a string
     recommended = data["recommended"]
     if not isinstance(recommended, list):
         raise ValueError("AI response 'recommended' must be a list")
-    if not isinstance(data["reasoning"], str):
-        raise ValueError("AI response 'reasoning' must be a string")
     
     #check that each recommendation is a valid object
     item_schema = AI_RESPONSE_SCHEMA["properties"]["recommended"]["items"]
@@ -182,8 +191,40 @@ def validate_response(data):
         for field in item_schema["required"]:
             if field not in item:
                 raise ValueError(f"Recommendation {index} is missing required field: {field}")
+
+        #core fields are strings
+        for field in ("platform", "id", "reason"):
             if not isinstance(item[field], str):
                 raise ValueError(f"Recommendation {index} field '{field}' must be a string")
+
+        # assessment fields
+        # If not null, check type matches schema
+        if item["accident_history"] is not None \
+                and not isinstance(item["accident_history"], bool):
+            raise ValueError(f"Recommendation {index} field 'accident_history' must be a boolean or null")
+
+        if item["service_records"] is not None \
+                and item["service_records"] not in ("full", "partial", "none"):
+            raise ValueError(f"Recommendation {index} field 'service_records' must be 'full', 'partial', 'none' or null")
+
+        if item["num_owners"] is not None \
+                and not (isinstance(item["num_owners"], int) and not isinstance(item["num_owners"], bool)):
+            raise ValueError(f"Recommendation {index} field 'num_owners' must be an integer or null")
+
+        if item["car_type"] is not None and item["car_type"] not in CAR_TYPES:
+            raise ValueError(f"Recommendation {index} field 'car_type' must be one of {CAR_TYPES} or null")
+
+        if item["seats"] is not None \
+                and not (isinstance(item["seats"], int) and not isinstance(item["seats"], bool)):
+            raise ValueError(f"Recommendation {index} field 'seats' must be an integer or null")
+
+        other_issues = item["other_issues"]
+        if not isinstance(other_issues, list) \
+                or any(not isinstance(issue, str) for issue in other_issues):
+            raise ValueError(f"Recommendation {index} field 'other_issues' must be a list of strings")
+        unknown_issues = [issue for issue in other_issues if issue not in OTHER_ISSUE_TYPES]
+        if unknown_issues:
+            raise ValueError(f"Recommendation {index} has unknown other_issues: {unknown_issues}")
 
     return data
 

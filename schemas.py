@@ -177,31 +177,6 @@ PLATFORM_FIELD_MAP = {
     },
 }
 
-# We use the hash(url) as unique key to retrieve the listing
-# for the business logic layer.
-AI_RESPONSE_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "recommended": {
-            "type": "array",
-            "maxItems": 5, # no. of recommended listings
-            "items": {
-                "type": "object",
-                "properties": {
-                    "platform": {"type": "string"},
-                    "id":       {"type": "string"},
-                    "reason":   {"type": "string", "maxLength": 700},
-                },
-                "required": ["platform", "id", "reason"],
-                "additionalProperties": False,
-            },
-        },
-        "reasoning": {"type": "string", "maxLength": 800},
-    },
-    "required": ["recommended", "reasoning"],
-    "additionalProperties": False,
-}
-
 # Issues the AI may report under "other_issues". The AI only names the issue;
 # the risk points for each one live in logic_manager.
 OTHER_ISSUE_TYPES = [
@@ -219,35 +194,47 @@ OTHER_ISSUE_TYPES = [
 
 CAR_TYPES = [value.lower() for value in USER_INPUT_SCHEMA["car_type"]["choices"].values()]
 
-# Facts the AI extracts from EVERY listing for logic_manager's business rules.
+# Facts the AI extracts about each recommended listing for logic_manager's
+# business rules (risk scoring, seat penalties, car-type matching).
 # null = the listing does not say. Only use false / "none" when the listing
 # explicitly states it (e.g. "accident-free" -> false).
-AI_ASSESSMENT_SCHEMA = {
+ASSESSMENT_FIELDS = {
+    "accident_history": {"type": ["boolean", "null"]},
+    "service_records":  {"type": ["string", "null"],
+                         "enum": ["full", "partial", "none", None]},
+    "num_owners":       {"type": ["integer", "null"]},
+    "car_type":         {"type": ["string", "null"],
+                         "enum": CAR_TYPES + [None]},
+    "seats":            {"type": ["integer", "null"]},  # expect 2-9
+    "other_issues":     {"type": "array",
+                         "items": {"type": "string",
+                                   "enum": OTHER_ISSUE_TYPES}},
+}
+
+# We use the hash(url) as unique key to retrieve the listing
+# for the business logic layer.
+AI_RESPONSE_SCHEMA = {
     "type": "object",
     "properties": {
-        "assessments": {
+        "recommended": {
             "type": "array",
+            "maxItems": 5, # no. of recommended listings
             "items": {
                 "type": "object",
                 "properties": {
-                    "id":               {"type": "string"},
-                    "accident_history": {"type": ["boolean", "null"]},
-                    "service_records":  {"type": ["string", "null"],
-                                         "enum": ["full", "partial", "none", None]},
-                    "num_owners":       {"type": ["integer", "null"]},
-                    "car_type":         {"type": ["string", "null"],
-                                         "enum": CAR_TYPES + [None]},
-                    "seats":            {"type": ["integer", "null"]},  # expect 2-9
-                    "other_issues":     {"type": "array",
-                                         "items": {"type": "string",
-                                                   "enum": OTHER_ISSUE_TYPES}},
+                    "platform": {"type": "string"},
+                    "id":       {"type": "string"},
+                    "reason":   {"type": "string", "maxLength": 700},
+                    **ASSESSMENT_FIELDS,
                 },
-                "required": ["id", "accident_history", "service_records",
-                             "num_owners", "car_type", "seats", "other_issues"],
+                "required": ["platform", "id", "reason",
+                             "accident_history", "service_records",
+                             "num_owners", "car_type", "seats",
+                             "other_issues"],
                 "additionalProperties": False,
             },
         },
     },
-    "required": ["assessments"],
+    "required": ["recommended"],
     "additionalProperties": False,
 }
