@@ -48,6 +48,10 @@ def collect_input():
             except ValueError as e:
                 print(e)
                 continue
+            except (KeyboardInterrupt, EOFError):      # NEW if ctrl-c or ctrl-d is pressed, exit gracefully
+                print("\nInput cancelled. Goodbye!")
+                raise SystemExit(0)
+                continue
 
             record[field_name] = value
             if value == "Load Recommendation":
@@ -89,9 +93,18 @@ def parse_number(raw):
     
 
 def validate_input(raw, spec):
-    car_types = ('sedan','coupe','sports car','mpv','suv','hatchback','station wagon','convertible')
     # TODO: Proper input validation
     # value = spec["type"](raw) # test for value type
+    raw = raw.strip()
+    choices = spec.get("choices")
+    
+    # test for MCQs
+    if spec.get("len") :
+            if raw.upper() not in spec["choices"].keys():
+                raise ValueError(f"Invalid choice '{raw}', Please enter one of this {', '.join(choices)}")
+            else:
+                value = spec["choices"][raw.upper()]
+                return value
 
     #k and m converter
     if spec["type"] is float:
@@ -104,30 +117,26 @@ def validate_input(raw, spec):
         if not (spec["min"]<=value <= spec["max"]):
             raise ValueError(f"Please enter a valid number between {spec['min']:,} and {spec['max']:,}.")
 
-    # test for MCQs
-    length = spec.get("len") 
-    if length:
-        if raw.upper() not in spec["choices"].keys():
-            raise ValueError(f"Invalid choice '{raw}', Please enter one of this {[x for x in spec['choices'].keys()]}")
-        else:
-            value = spec["choices"][raw.upper()]
-            return value
+    
+  
     
     #string to list for multi-select questions
-    multi_select = spec.get("multi-choice") 
-    if multi_select:
-        value = [x.strip().lower() for x in value.split(",")]
-        choices = spec.get("choices")
+    if spec.get("multi-choice") :
+        value = [x.strip().lower() for x in value.split(",") if x.strip()]
+        if not value:
+            raise ValueError("Please pick at least one option, separated by commas, e.g. '1, 5'.")
         if choices:
             value = [choices.get(x, x).lower() for x in value]
 
     #specifically for car_type
-    check_car = spec.get("car_type")
-    if check_car:
-        if not set(value).issubset(car_types):
-            raise ValueError(f"Invalid Car Type '{value}'. Please select existing cars type")
+    if spec.get("car_type"):
+        invalid = [x for x in value if x not in schemas.CAR_TYPES]     # Row 8
+        if invalid:
+            raise ValueError(                      # Row 9
+                f"Unknown car type: {', '.join(invalid)}. "
+                f"Use numbers 1-8 or names, separated by commas."
+            )
 
-    
 
     return value
 
