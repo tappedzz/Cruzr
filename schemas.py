@@ -19,7 +19,7 @@ USER_INPUT_SCHEMA = {
 
     },
     "car_type": {
-        "prompt": "What type of car are you looking for? Pick as many following: e.g. 'SUV, MPV'" ,
+        "prompt": "What type of car are you looking for? Pick one or more, separated by commas (e.g. 1, 5 or SUV, MPV)",
         "choices":
         {
             '1':"Sedan",
@@ -30,12 +30,8 @@ USER_INPUT_SCHEMA = {
             '6':"Hatchback",
             '7':"Station Wagon",
             '8':"Convertible"
-        }
-        # \
-        #     "\n1) Sedan, 2) Coupe, 3) Sports Car, 4) MPV, 5) SUV \n" \
-        #     "6) Hatchback, 7) Station Wagon, 8) Convertible"
-            ,
-        "type": str, # TODO: change free-text to predefined options, can change into multiple options
+        },
+        "type": str,
         "multi-choice": True,
         "car_type": True,
         "compact": True
@@ -50,16 +46,16 @@ USER_INPUT_SCHEMA = {
         "prompt": "What is your primary fuel economy preference?",
         "choices": 
         {
-            'A': "High efficiency (35+ MPG / 6.7 L/100km or better) — prioritizing lower fuel costs and environmental impact",
-            'B': "Moderate efficiency (25-35 MPG / 8-9.4 L/100km) — balancing fuel economy with performance and features",
-            'C': "Standard efficiency (under 25 MPG / over 9.4 L/100km) — prioritizing other factors such as power, size, or capability over fuel economy",
+            'A': "High efficiency (6.7 L/100km or better) — lower fuel costs",
+            'B': "Moderate efficiency (6.7-9.4 L/100km) — balance of economy and performance",
+            'C': "Standard efficiency (over 9.4 L/100km) — power, size or capability matter more",
             'D': "No preference"
         },
         "type": str,
         "len": 1,
     },
     "seater": {
-        "prompt": "How many seater do you prefer?",
+        "prompt": "How many seats do you need?",
         "choices":
         {
             'A': 'Compact (5-seater)',
@@ -87,7 +83,7 @@ USER_INPUT_SCHEMA = {
         {
             'A': "Recent models only (2022 and newer)",
             'B': "Mid-range years (2018-2021)",
-            'C': "Older models acceptable (2017 and older)",
+            'C': "Any year is fine (including 2017 and older)",
             'D': "No preference",
         },
         "type": str,
@@ -107,39 +103,31 @@ USER_INPUT_SCHEMA = {
     },
 
     "max_mileage":{
-        "prompt": "What's the maximum mileage (in km) you'll accept? Leave '0' for no limit",
+        "prompt": "What's the maximum mileage (in km) you'll accept? (e.g. 80,000 or 80k) Enter 0 for no limit",
         "type": int,
         "min" : 0,
         "max" : 150_000
-        
-
     },
 
     "fuel_type": {
         "prompt": "Which fuel type do you prefer?",
-        "type" : str,
-        "choices":{
-            'A' : "Petrol",
-            'B' : "Hybrid",
-            'C' : "Electric",
-            'D' : "No preference"
-        },
-    },
-
-    "brand":{
-        "prompt": "Do you have any preferred car brand? Leave blank if none",
         "type": str,
-        "multi-choice": True,
-        "check_brand": True,
         "choices": {'A': "Petrol", 'B': "Hybrid", 'C': "Electric", 'D': "No preference"},
         "len": 1,
+    },
+    
+    "brand": {
+        "prompt": "Do you have any preferred car brand? Leave blank if none",
+        "type": str,
+        "check_brand": True,
+        "max_len" : 300
     },
 
     "preferences": {
         "prompt": "Any other preferences?",
         "type": str,
         "max_len" : 300
-        },
+    },
 }
 
 
@@ -149,7 +137,7 @@ USER_INPUT_SCHEMA = {
 # Removed contacts, dealer info, likes count, last bump, etc...
 LISTING_SCHEMA = {
     "platform":  {"type": str,   "required": True, "choices": ["sgcarmart", "carousell"]},
-    "id":        {"type": int,   "required": True},
+    "id":        {"type": str,   "required": True},  # first 16 chars of md5(url)
     "url":       {"type": str,   "required": True},
     "title":     {"type": str,   "required": True},
     "make":      {"type": str,   "required": True},
