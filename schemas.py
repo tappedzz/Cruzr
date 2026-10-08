@@ -124,7 +124,7 @@ USER_INPUT_SCHEMA = {
     },
 
     "preferences": {
-        "prompt": "Any other preferences?",
+        "prompt": "Any other preferences? Leave blank if none",
         "type": str,
         "max_len" : 300
     },

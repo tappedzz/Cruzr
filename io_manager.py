@@ -4,6 +4,8 @@ import re
 import os
 import sys
 import textwrap
+import threading
+import time
 import data_manager as data
 
 USE_COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
@@ -50,6 +52,68 @@ def print_banner():
     print(BANNER)
     print("Welcome to an AI-powered car recommendation system.\n"+"="*80)
 
+def print_section_header(title):
+    """Print a styled section header matching the recommendation display."""
+    print("\n" + paint("=" * WIDTH, "cyan"))
+    print(paint(f"  {title}", "bold", "cyan"))
+    print(paint("=" * WIDTH, "cyan"))
+
+
+def print_question_header(question_num, total_questions):
+    """Print the question number/progress indicator."""
+    print()
+    print(
+        paint(
+            f"  QUESTION {question_num} / {total_questions}",
+            "bold",
+            "cyan"
+        )
+    )
+    print(paint("  " + "-" * (WIDTH - 2), "dim"))
+
+
+def print_choices(choices, compact=False):
+    """Print choices in a clean format matching the rest of the UI."""
+    if compact:
+        items = [
+            f"{choice}) {value}"
+            for choice, value in choices.items()
+        ]
+
+        for i in range(0, len(items), 4):
+            print(
+                "  "
+                + "   ".join(
+                    item.ljust(15)
+                    for item in items[i:i + 4]
+                )
+            )
+    else:
+        for choice, value in choices.items():
+            print(
+                "  "
+                + paint(f"{choice})", "bold", "cyan")
+                + f" {value}"
+            )
+
+
+def print_input_prompt():
+    """Print the styled input cursor."""
+    return input(
+        "  "
+        + paint(">", "bold", "cyan")
+        + " "
+    )
+
+
+def print_input_error(message):
+    """Print a consistently styled validation error."""
+    print(
+        paint(
+            f"      ! {message}",
+            "yellow"
+        )
+    )
 
 def collect_input():
     """Prompt the user for what car they want (free text), validate, re-prompt
@@ -58,41 +122,97 @@ def collect_input():
     # like budget (integer range)
     # Suggestion: we let user make choices, like car type, budget
     # then the last input is free text for any other user preferences
-    record = {}
     listings = data.load_listings()
     valid_brands = data.get_unique_brands(listings)
 
+    record = {}
 
-    for field_name, spec in schemas.USER_INPUT_SCHEMA.items():
+    fields = list(schemas.USER_INPUT_SCHEMA.items())
+    total_questions = len(fields)
+
+    print_section_header("CAR PREFERENCES")
+
+    for question_num, (field_name, spec) in enumerate(fields, start=1):
+
         if field_name == "brand":
-            spec = {**spec, "valid_brands": valid_brands}
+            spec = {
+                **spec,
+                "valid_brands": valid_brands
+            }
+
         while True:
+            print_question_header(question_num, total_questions)
+
+            # Question prompt
+            print()
+            print(
+                paint(
+                    f"  {spec['prompt']}",
+                    "bold"
+                )
+            )
+
+            # Multiple-choice options
+            choices = spec.get("choices")
+
+            if choices:
+                print()
+
+                if spec.get("compact"):
+                    print_choices(
+                        choices,
+                        compact=True
+                    )
+                else:
+                    print_choices(
+                        choices,
+                        compact=False
+                    )
+
+            print()
+
             try:
-                print("\n" + spec["prompt"])
-                choices = spec.get("choices")
-                if choices:
-                    if spec.get("compact"): #formatting for first question
-                        items=[f"{choice}){value}" for choice, value in choices.items()]
-                        for i in range(0,len(items), 4):
-                            print("  ".join(item.ljust(15) for item in items[i:i+4]))
-                    else:
-                        for choice, value in choices.items():
-                            print(f"\n{choice}) {value}")
-                raw = input()
+                raw = print_input_prompt()
                 value = validate_input(raw, spec)
+
             except ValueError as e:
-                print(e)
+                print_input_error(str(e))
                 continue
-            except (KeyboardInterrupt, EOFError):      # NEW if ctrl-c or ctrl-d is pressed, exit gracefully
-                print("\nInput cancelled. Goodbye!")
+
+            except (KeyboardInterrupt, EOFError):
+                print(
+                    "\n"
+                    + paint(
+                        "  Input cancelled. Goodbye!",
+                        "yellow"
+                    )
+                )
                 raise SystemExit(0)
-                continue
 
             record[field_name] = value
-            if value == "Load Recommendation": # loading recommendations
-                print("Loading previous recommendations...")
+
+            if value == "Load Recommendation":
+                print()
+                print(
+                    paint(
+                        "  Loading previous recommendations...",
+                        "cyan"
+                    )
+                )
                 return record
+
             break
+
+    print()
+    print(paint("=" * WIDTH, "cyan"))
+    print(
+        paint(
+            "  PREFERENCES COMPLETE",
+            "bold",
+            "green"
+        )
+    )
+    print(paint("=" * WIDTH, "cyan"))
 
     return record
 
@@ -262,3 +382,45 @@ def print_json(c):
 
 if __name__ == "__main__":
     print(collect_input())
+
+def loading_animation(stop_event):
+    """Display an animated three-dot loading message."""
+    dots = 0
+
+    while not stop_event.is_set():
+        dots = (dots % 3) + 1
+
+        message = "  AI is analyzing your preferences" + "." * dots
+
+        # Clear the entire line, then print the updated message
+        print(
+            "\033[2K\r" + paint(message, "cyan"),
+            end="",
+            flush=True
+        )
+
+        time.sleep(0.4)
+
+    # Clear the loading line when finished
+    print("\033[2K\r", end="", flush=True)
+
+
+def run_with_loading(function, *args, **kwargs):
+    """Run a function while displaying the loading animation."""
+    stop_event = threading.Event()
+
+    thread = threading.Thread(
+        target=loading_animation,
+        args=(stop_event,),
+        daemon=True
+    )
+
+    thread.start()
+
+    try:
+        result = function(*args, **kwargs)
+    finally:
+        stop_event.set()
+        thread.join()
+
+    return result

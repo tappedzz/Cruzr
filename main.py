@@ -23,7 +23,11 @@ def main():
 
     # io.print_json(listings[0])
 
-    ai_response = ai.enrich(user_input, listings)
+    ai_response = io.run_with_loading(
+        ai.enrich,
+        user_input,
+        listings
+    )
     results = logic.evaluate_recommendations(ai_response, listings, user_input)
     data.save(results)
     io.display(results)
