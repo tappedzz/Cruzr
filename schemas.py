@@ -7,6 +7,17 @@ Define the boundary so we know what each module expects from another
 """
 
 USER_INPUT_SCHEMA = {
+
+    "new_or_load":{
+        "prompt":"Do you want to load your previous recommendations or search for new cars?",
+        "choices":{
+            'A' : "Load Recommendation",
+            'B' : "Search for new recommendations"
+        },
+        "type": str,
+        "len": 1,
+
+    },
     "car_type": {
         "prompt": "What type of car are you looking for? Pick as many following: e.g. 'SUV, MPV'" ,
         "choices":
@@ -41,7 +52,8 @@ USER_INPUT_SCHEMA = {
         {
             'A': "High efficiency (35+ MPG / 6.7 L/100km or better) — prioritizing lower fuel costs and environmental impact",
             'B': "Moderate efficiency (25-35 MPG / 8-9.4 L/100km) — balancing fuel economy with performance and features",
-            'C': "Standard efficiency (under 25 MPG / over 9.4 L/100km) — prioritizing other factors such as power, size, or capability over fuel economy"
+            'C': "Standard efficiency (under 25 MPG / over 9.4 L/100km) — prioritizing other factors such as power, size, or capability over fuel economy",
+            'D': "No preference"
         },
         "type": str,
         "len": 1,
@@ -52,7 +64,8 @@ USER_INPUT_SCHEMA = {
         {
             'A': 'Compact (5-seater)',
             'B': 'Mid-size (7-seater)',
-            'C': 'Large (8+ seater)'
+            'C': 'Large (8+ seater)',
+            'D': "No preference",
         },
         "type": str,
         "len": 1
@@ -74,7 +87,8 @@ USER_INPUT_SCHEMA = {
         {
             'A': "Recent models only (2022 and newer)",
             'B': "Mid-range years (2018-2021)",
-            'C': "Older models acceptable (2017 and older)"
+            'C': "Older models acceptable (2017 and older)",
+            'D': "No preference",
         },
         "type": str,
         "len": 1
@@ -86,7 +100,7 @@ USER_INPUT_SCHEMA = {
         {
             'A': "High remaining COE (7+ years remaining)",
             'B': "Moderate remaining COE (4-7 years remaining)",
-            'C': "Any remaining COE is acceptable (less than 4 years)"
+            'C': "Any remaining COE is acceptable (0-10 years remaining)"
         },
         "type": str,
         "len": 1
@@ -101,7 +115,7 @@ USER_INPUT_SCHEMA = {
 
     },
 
-    "fuel_type":{
+    "fuel_type": {
         "prompt": "Which fuel type do you prefer?",
         "type" : str,
         "choices":{
@@ -116,12 +130,21 @@ USER_INPUT_SCHEMA = {
         "prompt": "Do you have any preferred car brand? Leave blank if none",
         "type": str,
         "multi-choice": True,
-        "check_brand": True
+        "check_brand": True,
+        "choices": {'A': "Petrol", 'B': "Hybrid", 'C': "Electric", 'D': "No preference"},
+        "len": 1,
+    },
+    
+    "brand": {
+        "prompt": "Do you have any preferred car brand? Leave blank if none",
+        "type": str,
+        "max_len" : 300
     },
 
     "preferences": {
         "prompt": "Any other preferences?",
         "type": str,
+        "max_len" : 300
         },
 }
 
@@ -180,31 +203,6 @@ PLATFORM_FIELD_MAP = {
     },
 }
 
-# We use the hash(url) as unique key to retrieve the listing
-# for the business logic layer.
-AI_RESPONSE_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "recommended": {
-            "type": "array",
-            "maxItems": 5, # no. of recommended listings
-            "items": {
-                "type": "object",
-                "properties": {
-                    "platform": {"type": "string"},
-                    "id":       {"type": "string"},
-                    "reason":   {"type": "string", "maxLength": 700},
-                },
-                "required": ["platform", "id", "reason"],
-                "additionalProperties": False,
-            },
-        },
-        "reasoning": {"type": "string", "maxLength": 800},
-    },
-    "required": ["recommended", "reasoning"],
-    "additionalProperties": False,
-}
-
 # Issues the AI may report under "other_issues". The AI only names the issue;
 # the risk points for each one live in logic_manager.
 OTHER_ISSUE_TYPES = [
@@ -222,35 +220,47 @@ OTHER_ISSUE_TYPES = [
 
 CAR_TYPES = [value.lower() for value in USER_INPUT_SCHEMA["car_type"]["choices"].values()]
 
-# Facts the AI extracts from EVERY listing for logic_manager's business rules.
+# Facts the AI extracts about each recommended listing for logic_manager's
+# business rules (risk scoring, seat penalties, car-type matching).
 # null = the listing does not say. Only use false / "none" when the listing
 # explicitly states it (e.g. "accident-free" -> false).
-AI_ASSESSMENT_SCHEMA = {
+ASSESSMENT_FIELDS = {
+    "accident_history": {"type": ["boolean", "null"]},
+    "service_records":  {"type": ["string", "null"],
+                         "enum": ["full", "partial", "none", None]},
+    "num_owners":       {"type": ["integer", "null"]},
+    "car_type":         {"type": ["string", "null"],
+                         "enum": CAR_TYPES + [None]},
+    "seats":            {"type": ["integer", "null"]},  # expect 2-9
+    "other_issues":     {"type": "array",
+                         "items": {"type": "string",
+                                   "enum": OTHER_ISSUE_TYPES}},
+}
+
+# We use the hash(url) as unique key to retrieve the listing
+# for the business logic layer.
+AI_RESPONSE_SCHEMA = {
     "type": "object",
     "properties": {
-        "assessments": {
+        "recommended": {
             "type": "array",
+            "maxItems": 5, # no. of recommended listings
             "items": {
                 "type": "object",
                 "properties": {
-                    "id":               {"type": "string"},
-                    "accident_history": {"type": ["boolean", "null"]},
-                    "service_records":  {"type": ["string", "null"],
-                                         "enum": ["full", "partial", "none", None]},
-                    "num_owners":       {"type": ["integer", "null"]},
-                    "car_type":         {"type": ["string", "null"],
-                                         "enum": CAR_TYPES + [None]},
-                    "seats":            {"type": ["integer", "null"]},  # expect 2-9
-                    "other_issues":     {"type": "array",
-                                         "items": {"type": "string",
-                                                   "enum": OTHER_ISSUE_TYPES}},
+                    "platform": {"type": "string"},
+                    "id":       {"type": "string"},
+                    "reason":   {"type": "string", "maxLength": 700},
+                    **ASSESSMENT_FIELDS,
                 },
-                "required": ["id", "accident_history", "service_records",
-                             "num_owners", "car_type", "seats", "other_issues"],
+                "required": ["platform", "id", "reason",
+                             "accident_history", "service_records",
+                             "num_owners", "car_type", "seats",
+                             "other_issues"],
                 "additionalProperties": False,
             },
         },
     },
-    "required": ["assessments"],
+    "required": ["recommended"],
     "additionalProperties": False,
 }

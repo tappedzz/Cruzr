@@ -6,7 +6,18 @@ import data_manager as data
 def print_banner():
     # TODO: Come up with app name and use
     # https://patorjk.com/software/taag/
-    raise NotImplementedError  # TODO
+    BANNER = r"""
+  /$$$$$$                                         
+ /$$__  $$                                        
+| $$  \__/  /$$$$$$  /$$   /$$ /$$$$$$$$  /$$$$$$ 
+| $$       /$$__  $$| $$  | $$|____ /$$/ /$$__  $$
+| $$      | $$  \__/| $$  | $$   /$$$$/ | $$  \__/
+| $$    $$| $$      | $$  | $$  /$$__/  | $$      
+|  $$$$$$/| $$      |  $$$$$$/ /$$$$$$$$| $$      
+ \______/ |__/       \______/ |________/|__/      
+"""
+    print(BANNER)
+    print("Welcome to an AI-powered car recommendation system.\n"+"="*80)
 
 
 def collect_input():
@@ -19,6 +30,7 @@ def collect_input():
     record = {}
     listings = data.load_listings()
     valid_brands = data.get_unique_brands(listings)
+
 
     for field_name, spec in schemas.USER_INPUT_SCHEMA.items():
         if field_name == "brand":
@@ -40,7 +52,15 @@ def collect_input():
             except ValueError as e:
                 print(e)
                 continue
+            except (KeyboardInterrupt, EOFError):      # NEW if ctrl-c or ctrl-d is pressed, exit gracefully
+                print("\nInput cancelled. Goodbye!")
+                raise SystemExit(0)
+                continue
+
             record[field_name] = value
+            if value == "Load Recommendation": # loading recommendations
+                print("Loading previous recommendations...")
+                return record
             break
 
     return record
@@ -78,8 +98,17 @@ def parse_number(raw):
     
 
 def validate_input(raw, spec):
-    car_types = ('sedan','coupe','sports car','mpv','suv','hatchback','station wagon','convertible')
     # TODO: Proper input validation
+    raw = raw.strip()
+    choices = spec.get("choices")
+    
+    # test for MCQs
+    if spec.get("len") :
+            if raw.upper() not in spec["choices"].keys():
+                raise ValueError(f"Invalid choice '{raw}', Please enter one of this {', '.join(choices)}")
+            else:
+                value = spec["choices"][raw.upper()]
+                return value
 
     #k and m converter
     if spec["type"] is float:
@@ -90,51 +119,77 @@ def validate_input(raw, spec):
     #set range for number
     if "min" in spec and "max" in spec:
         if not (spec["min"]<=value <= spec["max"]):
-            raise ValueError(f"Please enter a valid number between {spec["min"]:,} and {spec["max"]:,}.")
+            raise ValueError(f"Please enter a valid number between {spec['min']:,} and {spec['max']:,}.")
 
-    # test for MCQs
-    length = spec.get("len") 
-    if length:
-        if raw.upper() not in spec["choices"].keys():
-            raise ValueError(f"Invalid choice '{raw}', Please enter one of this {[x for x in spec["choices"].keys()]}")
-        else:
-            value = spec["choices"][raw.upper()]
-            return value
     
+
     #string to list for multi-select questions
-    multi_select = spec.get("multi-choice") 
-    if multi_select:
-        value = [x.strip().lower() for x in value.split(",")]
-        choices = spec.get("choices")
+    if spec.get("multi-choice") :
+        value = [x.strip().lower() for x in value.split(",") if x.strip()]
+        if not value:
+            raise ValueError("Please pick at least one option, separated by commas, e.g. '1, 5'.")
         if choices:
             value = [choices.get(x, x).lower() for x in value]
 
     #specifically for car_type
-    check_car = spec.get("car_type")
-    if check_car:
-        if not set(value).issubset(car_types):
-            raise ValueError(f"Invalid Car Type '{value}'. Please select existing cars type")
+    if spec.get("car_type"):
+        invalid = [x for x in value if x not in schemas.CAR_TYPES]     # Row 8
+        if invalid:
+            raise ValueError(                      # Row 9
+                f"Unknown car type: {', '.join(invalid)}. "
+                f"Use numbers 1-8 or names, separated by commas."
+            )
+    
+    max_len = spec.get("max_len", 300)
+    if len(raw) > max_len:
+        raise ValueError(f"Please keep your answer under {max_len} characters.")
+
 
     #specifically for brand
     #check for valid brand if within scrapped datalist
-    value = spec["type"](raw) # test for value type
-    check_brand = spec.get("check_brand")
-    if check_brand:
-        if isinstance(value, str):
-            value = [v.strip().lower() for v in value.split(",") if v.strip()]
-        if value == [""]:
-            return []
-        valid_brands = spec.get("valid_brands", [])
-        lowered_valid = [b.lower() for b in valid_brands]
-        if not set(value).issubset(lowered_valid):
-            raise ValueError(f"'{value}' doesn't match any existing brands. Please select an existing brand.")
-
-    return value
+    #specifically for brand: one brand, checked against the scraped listings
+    if spec.get("check_brand"):
+        brand = raw.strip().lower()
+        if brand == "":
+            return ""
+        if "," in brand:
+            raise ValueError("Please enter just one brand.")
+        lowered_valid = [b.lower() for b in spec.get("valid_brands", [])]
+        if brand not in lowered_valid:
+            raise ValueError(f"'{raw.strip()}' doesn't match any brand in our listings.")
+        return brand
 
 
-def display(record):
-    """Print the recommendations after AI + Business Logic filters"""
-    raise NotImplementedError  # TODO
+def display(results):
+    """Print the recommendations after AI + business logic checks"""
+    if not results:
+        print("\nNo suitable cars found.")
+        return
+
+    for i, r in enumerate(results, 1):
+        price = f"S${r['price']:,.0f}" if r["price"] is not None else "price unknown"
+        print("\n" + "=" * 60)
+        print(f"{i}. {r['title']}  ({r['platform']})")
+        print(f"   {price}")
+        print(f"   {r['url']}")
+        print(f"   Result: {r['route']}  |  Match score: {r['match_score']}")
+        print(f"   Risk: {r['risk_category']} ({r['risk_score']})")
+
+        if r["reject_reasons"]:
+            print("   Rejected because:")
+            for reason in r["reject_reasons"]:
+                print(f"     - {reason}")
+        if r["match_flags"]:
+            print("   Doesn't match your preferences:")
+            for flag in r["match_flags"]:
+                print(f"     - {flag}")
+        if r["risk_reasons"]:
+            print("   Risk factors:")
+            for reason in r["risk_reasons"]:
+                print(f"     - {reason}")
+        if r["unknown_fields"]:
+            print(f"   Not stated in listing: {', '.join(r['unknown_fields'])}")
+        print(f"   AI says: {r['ai_reason']}")
 
 
 def print_json(c):

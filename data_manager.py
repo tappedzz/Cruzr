@@ -14,10 +14,9 @@ AGGREGATED_LISTINGS = "data/aggregated_listings.json"
 def load(path=DATA_FILE):
     try:
         with open(path, 'r', encoding='utf-8') as f:
-            contents = json.load(f)
-    except:
-        contents = None
-    return contents
+            return json.load(f)
+    except FileNotFoundError:
+        return None
 
 def get_unique_brands(listings):
     """Return a sorted list of unique car brands found in the listings."""
