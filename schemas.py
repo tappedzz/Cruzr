@@ -125,11 +125,13 @@ USER_INPUT_SCHEMA = {
     "brand": {
         "prompt": "Do you have any preferred car brand? Leave blank if none",
         "type": str,
+        "max_len" : 300
     },
 
     "preferences": {
         "prompt": "Any other preferences?",
         "type": str,
+        "max_len" : 300
         },
 }
 

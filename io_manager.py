@@ -54,7 +54,8 @@ def collect_input():
                 continue
 
             record[field_name] = value
-            if value == "Load Recommendation":
+            if value == "Load Recommendation": # loading recommendations
+                print("Loading previous recommendations...")
                 return record
             break
 
@@ -118,8 +119,7 @@ def validate_input(raw, spec):
             raise ValueError(f"Please enter a valid number between {spec['min']:,} and {spec['max']:,}.")
 
     
-  
-    
+
     #string to list for multi-select questions
     if spec.get("multi-choice") :
         value = [x.strip().lower() for x in value.split(",") if x.strip()]
@@ -136,6 +136,10 @@ def validate_input(raw, spec):
                 f"Unknown car type: {', '.join(invalid)}. "
                 f"Use numbers 1-8 or names, separated by commas."
             )
+    
+    max_len = spec.get("max_len", 300)
+    if len(raw) > max_len:
+        raise ValueError(f"Please keep your answer under {max_len} characters.")
 
 
     return value
