@@ -110,8 +110,8 @@ def validate_input(raw, spec):
                 value = spec["choices"][raw.upper()]
                 return value
 
-    #k and m converter
-    if spec["type"] is float:
+    #k and m converter (also used for int fields like mileage, so 80k / 80,000 work)
+    if spec["type"] in (int, float):
         value = parse_number(raw)
     else:
         value = spec["type"](raw)
@@ -121,7 +121,10 @@ def validate_input(raw, spec):
         if not (spec["min"]<=value <= spec["max"]):
             raise ValueError(f"Please enter a valid number between {spec['min']:,} and {spec['max']:,}.")
 
-    
+    #convert to int after the range check so inf/nan are already rejected
+    if spec["type"] is int:
+        value = int(value)
+
 
     #string to list for multi-select questions
     if spec.get("multi-choice") :
@@ -158,6 +161,8 @@ def validate_input(raw, spec):
         if brand not in lowered_valid:
             raise ValueError(f"'{raw.strip()}' doesn't match any brand in our listings.")
         return brand
+
+    return value
 
 
 def display(results):
