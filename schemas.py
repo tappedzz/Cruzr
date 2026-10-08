@@ -110,12 +110,13 @@ USER_INPUT_SCHEMA = {
             'C' : "Electric",
             'D' : "No preference"
         },
+    },
 
     "brand":{
         "prompt": "Do you have any preferred car brand? Leave blank if none",
         "type": str,
-    }
-
+        "multi-choice": True,
+        "check_brand": True
     },
 
     "preferences": {

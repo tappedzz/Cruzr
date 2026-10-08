@@ -1,7 +1,7 @@
 import schemas
 import json
 import re
-
+import data_manager as data
 
 def print_banner():
     # TODO: Come up with app name and use
@@ -17,8 +17,12 @@ def collect_input():
     # Suggestion: we let user make choices, like car type, budget
     # then the last input is free text for any other user preferences
     record = {}
+    listings = data.load_listings()
+    valid_brands = data.get_unique_brands(listings)
 
     for field_name, spec in schemas.USER_INPUT_SCHEMA.items():
+        if field_name == "brand":
+            spec = {**spec, "valid_brands": valid_brands}
         while True:
             try:
                 print("\n" + spec["prompt"])
@@ -36,7 +40,6 @@ def collect_input():
             except ValueError as e:
                 print(e)
                 continue
-
             record[field_name] = value
             break
 
@@ -77,7 +80,6 @@ def parse_number(raw):
 def validate_input(raw, spec):
     car_types = ('sedan','coupe','sports car','mpv','suv','hatchback','station wagon','convertible')
     # TODO: Proper input validation
-    # value = spec["type"](raw) # test for value type
 
     #k and m converter
     if spec["type"] is float:
@@ -113,6 +115,20 @@ def validate_input(raw, spec):
         if not set(value).issubset(car_types):
             raise ValueError(f"Invalid Car Type '{value}'. Please select existing cars type")
 
+    #specifically for brand
+    #check for valid brand if within scrapped datalist
+    value = spec["type"](raw) # test for value type
+    check_brand = spec.get("check_brand")
+    if check_brand:
+        if isinstance(value, str):
+            value = [v.strip().lower() for v in value.split(",") if v.strip()]
+        if value == [""]:
+            return []
+        valid_brands = spec.get("valid_brands", [])
+        lowered_valid = [b.lower() for b in valid_brands]
+        if not set(value).issubset(lowered_valid):
+            raise ValueError(f"'{value}' doesn't match any existing brands. Please select an existing brand.")
+
     return value
 
 
@@ -124,7 +140,6 @@ def display(record):
 def print_json(c):
     """Pretty print json for debugging"""
     print(json.dumps(c, indent=4, ensure_ascii=False)) #formatted such that \u2104 doesnt appear
-
 
 if __name__ == "__main__":
     print(collect_input())
