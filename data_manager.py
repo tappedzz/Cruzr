@@ -12,10 +12,12 @@ SGCARMART_LISTINGS = "data/sgcarmart_listings.json"
 AGGREGATED_LISTINGS = "data/aggregated_listings.json"
 
 def load(path=DATA_FILE):
+    """Return the JSON data in path, or None if the file is missing,
+    unreadable or not valid JSON (e.g. corrupted or hand-edited)."""
     try:
         with open(path, 'r', encoding='utf-8') as f:
             return json.load(f)
-    except FileNotFoundError:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return None
 
 def get_unique_brands(listings):
@@ -38,14 +40,21 @@ def save_user_input(record, path=USER_INPUT_FILE):
 
 def load_listings():
     listings = load(AGGREGATED_LISTINGS)
-    if listings is None:
+    if not isinstance(listings, list):  # missing, corrupt or wrong shape -> rebuild
         carousell_listings = load(CAROUSELL_LISTINGS)
         sgcarmart_listings = load(SGCARMART_LISTINGS)
+        # a missing/corrupt raw file counts as no listings from that platform
+        if not isinstance(carousell_listings, list):
+            carousell_listings = []
+        if not isinstance(sgcarmart_listings, list):
+            sgcarmart_listings = []
         carousell_listings = normalize_listings(carousell_listings, "carousell")
         sgcarmart_listings = normalize_listings(sgcarmart_listings, "sgcarmart")
         listings = carousell_listings + sgcarmart_listings
-        save(listings, AGGREGATED_LISTINGS)
-    
+        # don't cache an empty list, or we'd never rebuild once the raw files are back
+        if listings:
+            save(listings, AGGREGATED_LISTINGS)
+
     return listings
 
 def query(listings, filter_fn):

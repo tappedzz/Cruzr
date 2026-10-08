@@ -167,34 +167,39 @@ def validate_input(raw, spec):
 
 def display(results):
     """Print the recommendations after AI + business logic checks"""
+    # results may come from a saved file, so don't trust its shape
+    if not isinstance(results, list):
+        results = []
+    results = [r for r in results if isinstance(r, dict)]
     if not results:
         print("\nNo suitable cars found.")
         return
 
     for i, r in enumerate(results, 1):
-        price = f"S${r['price']:,.0f}" if r["price"] is not None else "price unknown"
+        price = r.get("price")
+        price = f"S${price:,.0f}" if isinstance(price, (int, float)) else "price unknown"
         print("\n" + "=" * 60)
-        print(f"{i}. {r['title']}  ({r['platform']})")
+        print(f"{i}. {r.get('title', 'Untitled listing')}  ({r.get('platform', 'unknown platform')})")
         print(f"   {price}")
-        print(f"   {r['url']}")
-        print(f"   Result: {r['route']}  |  Match score: {r['match_score']}")
-        print(f"   Risk: {r['risk_category']} ({r['risk_score']})")
+        print(f"   {r.get('url', 'no link')}")
+        print(f"   Result: {r.get('route', 'unknown')}  |  Match score: {r.get('match_score', 'unknown')}")
+        print(f"   Risk: {r.get('risk_category', 'unknown')} ({r.get('risk_score', 'unknown')})")
 
-        if r["reject_reasons"]:
+        if r.get("reject_reasons"):
             print("   Rejected because:")
             for reason in r["reject_reasons"]:
                 print(f"     - {reason}")
-        if r["match_flags"]:
+        if r.get("match_flags"):
             print("   Doesn't match your preferences:")
             for flag in r["match_flags"]:
                 print(f"     - {flag}")
-        if r["risk_reasons"]:
+        if r.get("risk_reasons"):
             print("   Risk factors:")
             for reason in r["risk_reasons"]:
                 print(f"     - {reason}")
-        if r["unknown_fields"]:
-            print(f"   Not stated in listing: {', '.join(r['unknown_fields'])}")
-        print(f"   AI says: {r['ai_reason']}")
+        if r.get("unknown_fields"):
+            print(f"   Not stated in listing: {', '.join(str(f) for f in r['unknown_fields'])}")
+        print(f"   AI says: {r.get('ai_reason', 'no reason given')}")
 
 
 def print_json(c):
