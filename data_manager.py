@@ -12,39 +12,49 @@ SGCARMART_LISTINGS = "data/sgcarmart_listings.json"
 AGGREGATED_LISTINGS = "data/aggregated_listings.json"
 
 def load(path=DATA_FILE):
+    """Return the JSON data in path, or None if the file is missing,
+    unreadable or not valid JSON (e.g. corrupted or hand-edited)."""
     try:
         with open(path, 'r', encoding='utf-8') as f:
             return json.load(f)
-    except FileNotFoundError:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return None
 
+def get_unique_brands(listings):
+    """Return a sorted list of unique car brands found in the listings."""
+    brands = set()
+    for listing in listings:
+        make = listing.get("make")
+        if make:
+            brands.add(make.strip())
+    return sorted(brands)
 
 def save(record, path=DATA_FILE):
-    with open(path, 'w') as f:
-        json.dump(record, f, indent=4)
-    # TODO: Error Handling
+    """Save the processed record. Returns (True, "") or (False, reason)."""
+    return _write_json(record, path)
 
 def save_user_input(record, path=USER_INPUT_FILE):
-    # Write the users answers to json file. Returns True if it worked, False if failed.
-    try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w") as f:
-            json.dump(record, f, indent=4, ensure_ascii=False)
-        return True
-    except (OSError, TypeError):
-        return False
+    """Save the user's answers. Returns (True, "") or (False, reason)."""
+    return _write_json(record, path)
 
 
 def load_listings():
     listings = load(AGGREGATED_LISTINGS)
-    if listings is None:
+    if not isinstance(listings, list):  # missing, corrupt or wrong shape -> rebuild
         carousell_listings = load(CAROUSELL_LISTINGS)
         sgcarmart_listings = load(SGCARMART_LISTINGS)
+        # a missing/corrupt raw file counts as no listings from that platform
+        if not isinstance(carousell_listings, list):
+            carousell_listings = []
+        if not isinstance(sgcarmart_listings, list):
+            sgcarmart_listings = []
         carousell_listings = normalize_listings(carousell_listings, "carousell")
         sgcarmart_listings = normalize_listings(sgcarmart_listings, "sgcarmart")
         listings = carousell_listings + sgcarmart_listings
-        save(listings, AGGREGATED_LISTINGS)
-    
+        # don't cache an empty list, or we'd never rebuild once the raw files are back
+        if listings:
+            save(listings, AGGREGATED_LISTINGS)
+
     return listings
 
 def query(listings, filter_fn):
@@ -143,3 +153,37 @@ def _parse_coe_months(text) -> int | None:
             months += int(value)
         # 'd' days ignored
     return months if found else None
+
+def _write_json(record, path):
+    """Write record to path as JSON without ever leaving a half-written file.
+ 
+    Returns (True, "") on success, or (False, reason) on failure.
+    """
+    # Step 1: turn the data into bytes in memory first. If the data can't be
+    # stored (a set, a datetime, a circular reference, odd characters) we find
+    # out here, before the real file has been touched at all.
+    try:
+        payload = json.dumps(record, indent=4, ensure_ascii=False).encode("utf-8")
+    except (TypeError, ValueError) as e:
+        return False, f"Data cannot be stored as JSON: {e}"
+ 
+    # Step 2: write to a temporary file next to the real one, then swap it in.
+    # os.replace is all-or-nothing, so a crash or Ctrl+C mid-write can't leave
+    # the real file half-written.
+    tmp_path = path + ".tmp"
+    try:
+        folder = os.path.dirname(path)
+        if folder:  # a path like "data.json" has no folder part
+            os.makedirs(folder, exist_ok=True)
+        with open(tmp_path, "wb") as f:
+            f.write(payload)
+        os.replace(tmp_path, path)
+        return True, ""
+    except OSError as e:  # permission denied, disk full, path is a folder, ...
+        try:
+            os.remove(tmp_path)
+        except OSError:
+            pass
+        return False, f"Could not write {path}: {e}"
+
+    

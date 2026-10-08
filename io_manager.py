@@ -36,7 +36,18 @@ def warning_line(text):
 def print_banner():
     # TODO: Come up with app name and use
     # https://patorjk.com/software/taag/
-    raise NotImplementedError  # TODO
+    BANNER = r"""
+  /$$$$$$                                         
+ /$$__  $$                                        
+| $$  \__/  /$$$$$$  /$$   /$$ /$$$$$$$$  /$$$$$$ 
+| $$       /$$__  $$| $$  | $$|____ /$$/ /$$__  $$
+| $$      | $$  \__/| $$  | $$   /$$$$/ | $$  \__/
+| $$    $$| $$      | $$  | $$  /$$__/  | $$      
+|  $$$$$$/| $$      |  $$$$$$/ /$$$$$$$$| $$      
+ \______/ |__/       \______/ |________/|__/      
+"""
+    print(BANNER)
+    print("Welcome to an AI-powered car recommendation system.\n"+"="*80)
 
 
 def collect_input():
@@ -47,8 +58,13 @@ def collect_input():
     # Suggestion: we let user make choices, like car type, budget
     # then the last input is free text for any other user preferences
     record = {}
+    listings = data.load_listings()
+    valid_brands = data.get_unique_brands(listings)
+
 
     for field_name, spec in schemas.USER_INPUT_SCHEMA.items():
+        if field_name == "brand":
+            spec = {**spec, "valid_brands": valid_brands}
         while True:
             try:
                 print("\n" + spec["prompt"])
@@ -66,8 +82,15 @@ def collect_input():
             except ValueError as e:
                 print(e)
                 continue
+            except (KeyboardInterrupt, EOFError):      # NEW if ctrl-c or ctrl-d is pressed, exit gracefully
+                print("\nInput cancelled. Goodbye!")
+                raise SystemExit(0)
+                continue
 
             record[field_name] = value
+            if value == "Load Recommendation": # loading recommendations
+                print("Loading previous recommendations...")
+                return record
             break
 
     return record
@@ -105,12 +128,20 @@ def parse_number(raw):
     
 
 def validate_input(raw, spec):
-    car_types = ('sedan','coupe','sports car','mpv','suv','hatchback','station wagon','convertible')
     # TODO: Proper input validation
-    # value = spec["type"](raw) # test for value type
+    raw = raw.strip()
+    choices = spec.get("choices")
+    
+    # test for MCQs
+    if spec.get("len") :
+            if raw.upper() not in spec["choices"].keys():
+                raise ValueError(f"Invalid choice '{raw}', Please enter one of this {', '.join(choices)}")
+            else:
+                value = spec["choices"][raw.upper()]
+                return value
 
-    #k and m converter
-    if spec["type"] is float:
+    #k and m converter (also used for int fields like mileage, so 80k / 80,000 work)
+    if spec["type"] in (int, float):
         value = parse_number(raw)
     else:
         value = spec["type"](raw)
@@ -120,28 +151,46 @@ def validate_input(raw, spec):
         if not (spec["min"]<=value <= spec["max"]):
             raise ValueError(f"Please enter a valid number between {spec['min']:,} and {spec['max']:,}.")
 
-    # test for MCQs
-    length = spec.get("len") 
-    if length:
-        if raw.upper() not in spec["choices"].keys():
-            raise ValueError(f"Invalid choice '{raw}', Please enter one of this {[x for x in spec['choices'].keys()]}")
-        else:
-            value = spec["choices"][raw.upper()]
-            return value
-    
+    #convert to int after the range check so inf/nan are already rejected
+    if spec["type"] is int:
+        value = int(value)
+
+
     #string to list for multi-select questions
-    multi_select = spec.get("multi-choice") 
-    if multi_select:
-        value = [x.strip().lower() for x in value.split(",")]
-        choices = spec.get("choices")
+    if spec.get("multi-choice") :
+        value = [x.strip().lower() for x in value.split(",") if x.strip()]
+        if not value:
+            raise ValueError("Please pick at least one option, separated by commas, e.g. '1, 5'.")
         if choices:
             value = [choices.get(x, x).lower() for x in value]
 
     #specifically for car_type
-    check_car = spec.get("car_type")
-    if check_car:
-        if not set(value).issubset(car_types):
-            raise ValueError(f"Invalid Car Type '{value}'. Please select existing cars type")
+    if spec.get("car_type"):
+        invalid = [x for x in value if x not in schemas.CAR_TYPES]     # Row 8
+        if invalid:
+            raise ValueError(                      # Row 9
+                f"Unknown car type: {', '.join(invalid)}. "
+                f"Use numbers 1-8 or names, separated by commas."
+            )
+    
+    max_len = spec.get("max_len", 300)
+    if len(raw) > max_len:
+        raise ValueError(f"Please keep your answer under {max_len} characters.")
+
+
+    #specifically for brand
+    #check for valid brand if within scrapped datalist
+    #specifically for brand: one brand, checked against the scraped listings
+    if spec.get("check_brand"):
+        brand = raw.strip().lower()
+        if brand == "":
+            return ""
+        if "," in brand:
+            raise ValueError("Please enter just one brand.")
+        lowered_valid = [b.lower() for b in spec.get("valid_brands", [])]
+        if brand not in lowered_valid:
+            raise ValueError(f"'{raw.strip()}' doesn't match any brand in our listings.")
+        return brand
 
     return value
 
@@ -209,7 +258,6 @@ def display(results):
 def print_json(c):
     """Pretty print json for debugging"""
     print(json.dumps(c, indent=4, ensure_ascii=False)) #formatted such that \u2104 doesnt appear
-
 
 if __name__ == "__main__":
     print(collect_input())

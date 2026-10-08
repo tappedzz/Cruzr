@@ -4,7 +4,17 @@ import logic_manager as logic
 import data_manager as data
 
 def main():
+
+    
+    io.print_banner()
     user_input = io.collect_input()
+    if len(user_input) == 1:#if user only input "Load Recommendation" then load the previous recommendation
+        previous = data.load()
+        if previous is None:
+            print("\nNo saved recommendations found. Choose B to search for new cars.")
+        else:
+            io.display(previous)
+        return
     data.save_user_input(user_input) #new
 
     # io.print_json(user_input)
