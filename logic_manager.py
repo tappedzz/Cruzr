@@ -384,13 +384,24 @@ def match_band(match_score, unverified=0):
     return "Weak match"
 
 def calculate_confidence(record):
-    """Weighted share of the important data the listing states (0-100)."""
+    """Return (confidence_score, breakdown)."""
     total = 0
+    breakdown = []
+
     for field, weight in CONFIDENCE_WEIGHTS.items():
         value = listing_owners(record) if field == "owners" else record.get(field)
-        if value is not None:
+        verified = value is not None
+
+        if verified:
             total += weight
-    return total
+
+        breakdown.append({
+            "field": field,
+            "weight": weight,
+            "verified": verified,
+        })
+
+    return total, breakdown
 
 def confidence_band(confidence):
     if confidence >= CONFIDENCE_HIGH_MIN:
@@ -400,8 +411,22 @@ def confidence_band(confidence):
     return "Low"
 
 def rank_score(match_score, risk_score, confidence):
-    base = RANK_MATCH_WEIGHT * match_score + RANK_RISK_WEIGHT * (100 - risk_score)
-    return round(base * (0.5 + 0.5 * confidence / 100), 1)
+    match_contribution = RANK_MATCH_WEIGHT * match_score
+    risk_contribution = RANK_RISK_WEIGHT * (100 - risk_score)
+    confidence_multiplier = 0.5 + 0.5 * confidence / 100
+
+    base = match_contribution + risk_contribution
+    final_score = round(base * confidence_multiplier, 1)
+
+    breakdown = {
+        "match_contribution": round(match_contribution, 1),
+        "risk_contribution": round(risk_contribution, 1),
+        "base_score": round(base, 1),
+        "confidence_multiplier": round(confidence_multiplier, 3),
+        "final_score": final_score,
+    }
+
+    return final_score, breakdown
 
 FLAG_TAGS = {
     "Transmission": "Transmission mismatch", "Fuel type": "Fuel type mismatch",
@@ -440,21 +465,32 @@ def merge_assessment(listing, assessment):
     return record
 
 def match_preferences(record, user_input):
-    """Run the hard constraints and soft penalties for one listing.
-    The score starts at 100 and each mismatch subtracts its penalty."""
     total_penalty = 0
     flags = []
     unknown_fields = []
+    breakdown = []
+
     for check in SOFT_CHECKS:
         penalty, flag, unknown = check(record, user_input)
+
         total_penalty += penalty
+
         if flag:
             flags.append(flag)
+
         if unknown:
             unknown_fields.append(unknown)
 
+        breakdown.append({
+            "factor": check.__name__.replace("penalty_", "").replace("_", " ").title(),
+            "penalty": penalty,
+            "flag": flag,
+            "unknown": unknown,
+        })
+
     reject_reasons = check_hard_constraints(record, user_input)
     match_score = round(max(100.0 - total_penalty, 0.0), 1)
+
     return {
         "rejected": len(reject_reasons) > 0,
         "reject_reasons": reject_reasons,
@@ -462,6 +498,7 @@ def match_preferences(record, user_input):
         "match_band": match_band(match_score),
         "match_flags": flags,
         "unknown_fields": unknown_fields,
+        "match_breakdown": breakdown,
     }
 
 # ---------------------------------------------------------------------------
@@ -495,33 +532,114 @@ def other_issues_risk(record):
 
 
 def calculate_risk(record, today=None):
-    """Add up the risk points for one listing. Returns (risk_score, reasons)."""
+    """Return (risk_score, reasons, breakdown)."""
     risk = 0
     reasons = []
+    breakdown = []
 
     if record.get("accident_history") is True:
         risk += ACCIDENT_RISK
-        reasons.append(f"Accident history (+{ACCIDENT_RISK})")
+        reason = f"Accident history (+{ACCIDENT_RISK})"
+        reasons.append(reason)
+        breakdown.append({
+            "factor": "Accident history",
+            "points": ACCIDENT_RISK,
+            "reason": reason,
+        })
+    else:
+        breakdown.append({
+            "factor": "Accident history",
+            "points": 0,
+            "reason": "No confirmed accident history",
+        })
 
     if record.get("service_records") == "none":
         risk += NO_SERVICE_RECORD_RISK
-        reasons.append(f"No servicing records (+{NO_SERVICE_RECORD_RISK})")
+        reason = f"No servicing records (+{NO_SERVICE_RECORD_RISK})"
+        reasons.append(reason)
+        breakdown.append({
+            "factor": "Service records",
+            "points": NO_SERVICE_RECORD_RISK,
+            "reason": reason,
+        })
+    else:
+        breakdown.append({
+            "factor": "Service records",
+            "points": 0,
+            "reason": "No risk added from service records",
+        })
 
     yearly_km = km_per_year(record, today)
+
     if yearly_km is not None and yearly_km > HIGH_MILEAGE_KM_PER_YEAR:
         risk += HIGH_MILEAGE_RISK
-        reasons.append(f"Very high mileage, about {yearly_km:,.0f} km per year (+{HIGH_MILEAGE_RISK})")
+        reason = (
+            f"Very high mileage, about "
+            f"{yearly_km:,.0f} km per year (+{HIGH_MILEAGE_RISK})"
+        )
+        reasons.append(reason)
+        breakdown.append({
+            "factor": "Mileage",
+            "points": HIGH_MILEAGE_RISK,
+            "reason": reason,
+        })
+    else:
+        if yearly_km is None:
+            mileage_reason = "Mileage/year could not be verified"
+        else:
+            mileage_reason = f"About {yearly_km:,.0f} km/year"
+
+        breakdown.append({
+            "factor": "Mileage",
+            "points": 0,
+            "reason": mileage_reason,
+        })
 
     owners = listing_owners(record)
+
     if owners is not None and owners >= MULTIPLE_OWNERS_MIN:
         risk += MULTIPLE_OWNERS_RISK
-        reasons.append(f"{owners} previous owners (+{MULTIPLE_OWNERS_RISK})")
+        reason = f"{owners} previous owners (+{MULTIPLE_OWNERS_RISK})"
+        reasons.append(reason)
+        breakdown.append({
+            "factor": "Previous owners",
+            "points": MULTIPLE_OWNERS_RISK,
+            "reason": reason,
+        })
+    else:
+        breakdown.append({
+            "factor": "Previous owners",
+            "points": 0,
+            "reason": (
+                f"{owners} previous owner(s)"
+                if owners is not None
+                else "Owner count unknown"
+            ),
+        })
 
     issue_points, issue_reasons = other_issues_risk(record)
+
     risk += issue_points
     reasons.extend(issue_reasons)
 
-    return min(risk, MAX_RISK), reasons
+    issues = dict.fromkeys(record.get("other_issues") or [])
+
+    if issues:
+        for issue in issues:
+            if issue in ISSUE_RISK:
+                breakdown.append({
+                    "factor": ISSUE_LABELS[issue],
+                    "points": ISSUE_RISK[issue],
+                    "reason": ISSUE_LABELS[issue],
+                })
+    else:
+        breakdown.append({
+            "factor": "Other issues",
+            "points": 0,
+            "reason": "No reported issues",
+        })
+
+    return min(risk, MAX_RISK), reasons, breakdown
 
 def classify_risk(risk_score):
     if risk_score <= LOW_RISK_MAX:
@@ -543,10 +661,18 @@ def route(evaluation):
 
 def evaluate(record, user_input, today=None):
     match = match_preferences(record, user_input)
-    risk_score, risk_reasons = calculate_risk(record, today)
-    confidence = calculate_confidence(record)
+
+    risk_score, risk_reasons, risk_breakdown = calculate_risk(record, today)
+    confidence, confidence_breakdown = calculate_confidence(record)
+
     band = confidence_band(confidence)
     risk_category = classify_risk(risk_score)
+
+    rank, rank_breakdown = rank_score(
+        match["match_score"],
+        risk_score,
+        confidence
+    )
 
     evaluation = {
         "platform": record.get("platform"),
@@ -554,15 +680,30 @@ def evaluate(record, user_input, today=None):
         "title": record.get("title"),
         "url": record.get("url"),
         "price": record.get("price"),
+
         **match,
+
         "risk_score": risk_score,
         "risk_category": risk_category,
         "risk_reasons": risk_reasons,
+        "risk_breakdown": risk_breakdown,
+
         "confidence": confidence,
         "confidence_band": band,
+        "confidence_breakdown": confidence_breakdown,
+
         "risk_label": f"{risk_category} risk, {band.lower()} confidence",
-        "warnings": build_warnings(record, user_input, match, risk_reasons, confidence),
-        "rank_score": rank_score(match["match_score"], risk_score, confidence),
+
+        "warnings": build_warnings(
+            record,
+            user_input,
+            match,
+            risk_reasons,
+            confidence
+        ),
+
+        "rank_score": rank,
+        "rank_breakdown": rank_breakdown,
     }
     evaluation["route"] = route(evaluation)
     return evaluation
@@ -571,15 +712,31 @@ def evaluate(record, user_input, today=None):
 def evaluate_recommendations(ai_response, listings, user_input, today=None):
     by_id = {listing["id"]: listing for listing in listings}
     results = []
+
     for item in ai_response.get("recommended", []):
         listing = by_id.get(item["id"])
+
         if listing is None:
             continue
-        evaluation = evaluate(dict(listing), user_input, today)
+
+        enriched_listing = merge_assessment(listing, item)
+
+        evaluation = evaluate(
+            enriched_listing,
+            user_input,
+            today
+        )
+
+        evaluation["listing"] = dict(enriched_listing)
         evaluation["ai_reason"] = item["reason"]
+
         results.append(evaluation)
 
-    results.sort(key=lambda e: (e["rejected"], -e["rank_score"]))
+    results.sort(
+        key=lambda e: (e["rejected"], -e["rank_score"])
+    )
+
     for rank, result in enumerate(results, 1):
         result["rank"] = rank
+
     return results

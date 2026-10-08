@@ -88,7 +88,12 @@ def _normalize_listing(raw, platform):
     listing["coe_left_months"] = _parse_coe_months(raw.get(mapping["coe_left_months"]))             
     listing["depreciation_yr"] = _to_number(raw.get(mapping["depreciation_yr"])) 
     listing["owners"] = _to_number(raw.get(mapping["owners"]))
-    listing["fuel_type"] = raw.get(mapping["fuel_type"])
+    fuel_type = raw.get(mapping["fuel_type"])
+
+    if isinstance(fuel_type, dict):
+        fuel_type = fuel_type.get("propellant")
+
+    listing["fuel_type"] = fuel_type
 
     return listing
 

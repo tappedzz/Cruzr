@@ -315,65 +315,331 @@ def validate_input(raw, spec):
 
     return value
 
+def display_recommendation_details(result):
+    """Display a detailed breakdown for one recommendation."""
+
+    listing = result.get("listing", {})
+
+    print("\n" + paint("=" * WIDTH, "cyan"))
+    print(
+        paint(
+            f"  RECOMMENDATION #{result['rank']}",
+            "bold",
+            "cyan"
+        )
+    )
+    print(paint("=" * WIDTH, "cyan"))
+
+    print()
+    print(paint(result["title"], "bold"))
+
+    price = (
+        f"S${result['price']:,.0f}"
+        if result["price"] is not None
+        else "Price unknown"
+    )
+
+    print(f"    {paint(result['platform'], 'cyan')}  |  {paint(price, 'bold')}")
+
+    if result.get("url"):
+        print(f"    {paint(result['url'], 'dim')}")
+
+    # ------------------------------------------------------------------
+    # Listing information
+    # ------------------------------------------------------------------
+
+    print_section_header("LISTING DETAILS")
+
+    listing_fields = [
+        ("Make", listing.get("make")),
+        ("Model", listing.get("model")),
+        ("Car type", listing.get("car_type")),
+        ("Mileage", listing.get("mileage_km")),
+        ("Registration", listing.get("reg_date")),
+        ("COE left", listing.get("coe_left_months")),
+        ("Depreciation", listing.get("depreciation_yr")),
+        ("Owners", listing.get("owners")),
+        ("Transmission", listing.get("transmission")),
+        ("Fuel type", listing.get("fuel_type"))
+    ]
+
+    for label, value in listing_fields:
+        if value is not None:
+            if label == "Mileage":
+                value = f"{value:,.0f} km"
+            elif label == "COE left":
+                value = f"{value} months"
+
+            print(f"    {label:<16}{value}")
+
+    # ------------------------------------------------------------------
+    # Preference
+    # ------------------------------------------------------------------
+
+    print_section_header("PREFERENCE MATCH")
+
+    print(
+        f"    Score: "
+        + paint(
+            f"{result['match_score']:.0f}",
+            "bold",
+            MATCH_COLOR[result["match_band"]]
+        )
+        + f"  {result['match_band']}"
+    )
+
+    print()
+
+    for item in result.get("match_breakdown", []):
+        factor = item["factor"]
+        penalty = item["penalty"]
+        unknown = item["unknown"]
+        flag = item["flag"]
+
+        if unknown:
+            status = paint("? Unknown", "yellow")
+            print(f"    {factor:<18}{status}")
+        elif penalty > 0:
+            print(
+                f"    {factor:<18}"
+                + paint(f"-{penalty:.1f}", "red")
+            )
+            if flag:
+                print(f"      {flag}")
+        else:
+            print(
+                f"    {factor:<18}"
+                + paint("✓ Match", "green")
+            )
+
+    # ------------------------------------------------------------------
+    # Risk
+    # ------------------------------------------------------------------
+
+    print_section_header("RISK")
+
+    print(
+        f"    Score: "
+        + paint(
+            f"{result['risk_score']}",
+            "bold",
+            RISK_COLOR[result["risk_category"]]
+        )
+        + f"  {result['risk_category']}"
+    )
+
+    print()
+
+    for item in result.get("risk_breakdown", []):
+        factor = item["factor"]
+        points = item["points"]
+        reason = item["reason"]
+
+        if points > 0:
+            print(
+                f"    {factor:<22}"
+                + paint(f"+{points}", "red")
+            )
+            print(f"      {reason}")
+        else:
+            print(
+                f"    {factor:<22}"
+                + paint("✓", "green")
+                + f" {reason}"
+            )
+
+    # ------------------------------------------------------------------
+    # Confidence
+    # ------------------------------------------------------------------
+
+    print_section_header("CONFIDENCE")
+
+    print(
+        f"    Score: "
+        + paint(
+            f"{result['confidence']}",
+            "bold",
+            CONFIDENCE_COLOR[result["confidence_band"]]
+        )
+        + f"  {result['confidence_band']}"
+    )
+
+    print()
+
+    for item in result.get("confidence_breakdown", []):
+        field = item["field"]
+        weight = item["weight"]
+
+        if item["verified"]:
+            print(
+                f"    {field:<22}"
+                + paint(f"✓ +{weight}", "green")
+            )
+        else:
+            print(
+                f"    {field:<22}"
+                + paint(f"? +0", "yellow")
+            )
+
+    # ------------------------------------------------------------------
+    # Rank
+    # ------------------------------------------------------------------
+
+    print_section_header("RANK SCORE")
+
+    rank = result["rank_breakdown"]
+
+    print(
+        f"    Preference contribution    {rank['match_contribution']:.1f}"
+    )
+    print(
+        f"    Risk contribution          {rank['risk_contribution']:.1f}"
+    )
+    print(
+        f"    Base score                 {rank['base_score']:.1f}"
+    )
+    print(
+        f"    Confidence multiplier      {rank['confidence_multiplier']:.3f}"
+    )
+
+    print()
+    print(
+        paint(
+            f"    Final rank score: {rank['final_score']:.1f}",
+            "bold"
+        )
+    )
+
+    # ------------------------------------------------------------------
+    # AI reasoning
+    # ------------------------------------------------------------------
+
+    if result.get("ai_reason"):
+        print_section_header("WHY THE AI PICKED IT")
+
+        print(
+            paint(
+                textwrap.fill(
+                    result["ai_reason"],
+                    width=WIDTH - 10,
+                    initial_indent="    ",
+                    subsequent_indent="    "
+                ),
+                "cyan"
+            )
+        )
 
 def display(results):
-    """Print the ranked recommendations with colour."""
+    """Display recommendation summary with bars and allow detail selection."""
+
     if not results:
         print("\n" + paint("No suitable cars found.", "yellow"))
         return
 
-    print("\n" + paint("=" * WIDTH, "cyan"))
-    print(paint(f"  TOP {len(results)} RECOMMENDATIONS", "bold", "cyan"))
-    print(paint("=" * WIDTH, "cyan"))
+    while True:
+        print("\n" + paint("=" * WIDTH, "cyan"))
+        print(
+            paint(
+                f"  TOP {len(results)} RECOMMENDATIONS",
+                "bold",
+                "cyan"
+            )
+        )
+        print(paint("=" * WIDTH, "cyan"))
 
-    print(paint(f"  {'#':<3}{'RANK':<7}{'MATCH':<7}{'RISK':<6}{'CONF':<6}CAR", "dim"))
-    for r in results:
-        title = r["title"] if len(r["title"]) <= 34 else r["title"][:31] + "..."
-        print(f"  {r['rank']:<3}"
-              + paint(f"{r['rank_score']:<7}", "bold")
-              + paint(f"{r['match_score']:<7.0f}", MATCH_COLOR[r["match_band"]])
-              + paint(f"{r['risk_score']:<6}", RISK_COLOR[r["risk_category"]])
-              + paint(f"{r['confidence']:<6}", CONFIDENCE_COLOR[r["confidence_band"]])
-              + title)
+        for result in results:
+            price = (
+                f"S${result['price']:,.0f}"
+                if result["price"] is not None
+                else "Price unknown"
+            )
 
-    for r in results:
-        price = f"S${r['price']:,.0f}" if r["price"] is not None else "price unknown"
-        pick = paint("  [AI pick]", "cyan") if r.get("ai_picked") else ""
-        print("\n" + paint("-" * WIDTH, "dim"))
-        print(paint(f"#{r['rank']}  {r['title']}", "bold") + pick)
-        print(f"    {paint(r['platform'], 'cyan')}  |  {paint(price, 'bold')}")
-        print(paint(f"    {r['url']}", "dim"))
+            print()
+            print(
+                f"  {result['rank']}) "
+                + paint(result["title"], "bold")
+            )
+
+            print(
+                f"      {paint(result['platform'], 'cyan')}  |  "
+                f"{paint(price, 'bold')}"
+            )
+
+            # Preference match bar
+            print(
+                f"      Preference  "
+                f"{bar(
+                    result['match_score'],
+                    MATCH_COLOR[result['match_band']]
+                )} "
+                f"{result['match_score']:.0f}  "
+                f"{result['match_band']}"
+            )
+
+            # Risk bar
+            print(
+                f"      Risk        "
+                f"{bar(
+                    result['risk_score'],
+                    RISK_COLOR[result['risk_category']]
+                )} "
+                f"{result['risk_score']}  "
+                f"{result['risk_category']}"
+            )
+
+            # Confidence bar
+            print(
+                f"      Confidence  "
+                f"{bar(
+                    result['confidence'],
+                    CONFIDENCE_COLOR[result['confidence_band']]
+                )} "
+                f"{result['confidence']}  "
+                f"{result['confidence_band']}"
+            )
+
+            print(
+                f"      Rank score: "
+                f"{result['rank_score']:.1f}"
+            )
 
         print()
-        print(f"    {'Overall':<12}" + paint(r["risk_label"], "bold", RISK_COLOR[r["risk_category"]]))
-        print(f"    {'Preference':<12}{bar(r['match_score'], MATCH_COLOR[r['match_band']])} "
-              f"{r['match_score']:>5.0f}  " + paint(r["match_band"], MATCH_COLOR[r["match_band"]]))
-        print(f"    {'Risk':<12}{bar(r['risk_score'], RISK_COLOR[r['risk_category']])} "
-              f"{r['risk_score']:>5}  " + paint(r["risk_category"], RISK_COLOR[r["risk_category"]]))
-        print(f"    {'Confidence':<12}{bar(r['confidence'], CONFIDENCE_COLOR[r['confidence_band']])} "
-              f"{r['confidence']:>5}  " + paint(r["confidence_band"], CONFIDENCE_COLOR[r["confidence_band"]]))
-        print(f"    {'Rank score':<12}" + paint(r["rank_score"], "bold"))
+        print(paint("-" * WIDTH, "dim"))
+        print("  Enter a recommendation number to view its details.")
+        print("  Enter Q to exit.")
+        print(paint("-" * WIDTH, "dim"))
 
-        if r.get("reject_reasons"):
-            print("\n" + paint("    Rejected because:", "bold", "red"))
-            for reason in r["reject_reasons"]:
-                print(paint(f"      - {reason}", "red"))
+        while True:
+            choice = input(
+                "  " + paint(">", "bold", "cyan") + " "
+            ).strip().lower()
 
-        if r.get("warnings"):
-            print("\n    Warnings:")
-            for warning in r["warnings"]:
-                print(warning_line(warning))
+            if choice == "q":
+                return
 
-        if r.get("unknown_fields"):
-            print(paint("\n    Could not verify: " + ", ".join(r["unknown_fields"]), "dim"))
+            try:
+                number = int(choice)
+            except ValueError:
+                print_input_error(
+                    f"Please enter a number from 1 to {len(results)}, or Q."
+                )
+                continue
 
-        if r.get("ai_reason"):
-            print("\n    Why the AI picked it:")
-            print(paint(textwrap.fill(r["ai_reason"], width=WIDTH - 10,
-                                      initial_indent="      ",
-                                      subsequent_indent="      "), "cyan"))
+            if not 1 <= number <= len(results):
+                print_input_error(
+                    f"Please enter a number from 1 to {len(results)}, or Q."
+                )
+                continue
 
-    print("\n" + paint("=" * WIDTH, "cyan"))
+            # Show detailed breakdown for selected car
+            display_recommendation_details(results[number - 1])
+
+            print()
+            print(paint("-" * WIDTH, "dim"))
+            input(
+                "  Press Enter to return to the recommendation list..."
+            )
+            break
 
 
 def print_json(c):

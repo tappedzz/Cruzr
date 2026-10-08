@@ -230,8 +230,8 @@ def validate_response(data):
 
 
 def enrich(user_input, listings):
-
     prompt = build_prompt(user_input, listings)
+
     response = call_api(prompt)
 
     response = parse_response(response)
