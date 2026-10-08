@@ -134,12 +134,6 @@ USER_INPUT_SCHEMA = {
         "choices": {'A': "Petrol", 'B': "Hybrid", 'C': "Electric", 'D': "No preference"},
         "len": 1,
     },
-    
-    "brand": {
-        "prompt": "Do you have any preferred car brand? Leave blank if none",
-        "type": str,
-        "max_len" : 300
-    },
 
     "preferences": {
         "prompt": "Any other preferences?",
