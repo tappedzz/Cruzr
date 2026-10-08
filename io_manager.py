@@ -4,6 +4,7 @@ import re
 import os
 import sys
 import textwrap
+import data_manager as data
 
 USE_COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
 if USE_COLOR and os.name == "nt":
