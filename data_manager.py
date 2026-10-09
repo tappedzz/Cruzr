@@ -65,11 +65,10 @@ def _normalize_listing(raw, platform):
     to fit the LISTING_SCHEMA shape
     """
     mapping = PLATFORM_FIELD_MAP[platform]
-    # TODO: concatenate features and accessories into description
-    # if the platform is sgcarmart
     listing = {key: raw.get(key) for key in [
         "make", "model", "transmission", "description", "url"
     ]}
+    listing["description"] = _concat_description(listing["description"], raw, platform)
     listing["platform"] = platform
     listing["id"] = _get_id(raw.get("url"))
     listing["title"] = raw.get(mapping["title"])
@@ -83,6 +82,14 @@ def _normalize_listing(raw, platform):
     listing["fuel_type"] = _normalize_fuel_type(raw.get(mapping["fuel_type"]))
 
     return listing
+
+def _concat_description(description, raw, platform):
+    """Append sgcarmart's features and accessories to the description."""
+    if platform == "sgcarmart":
+        return " ".join(part for part in (
+            description, raw.get("features"), raw.get("accessories")
+        ) if part)
+    return description
 
 def _get_id(url) -> str:
     return hashlib.md5(url.strip().encode("utf-8")).hexdigest()[:16]
