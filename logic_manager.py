@@ -508,128 +508,74 @@ def km_per_year(record, today=None):
     return mileage / max(age, 1)
 
 
-def car_age_risk(record, today=None):
-    """Points for car age: CAR_AGE_RISK_PER_YEAR per full year since
-    registration, capped at CAR_AGE_MAX_RISK. Returns (points, age_years),
-    or (0, None) when the registration date is unknown."""
+def _risk_item(factor, points, reason):
+    """One risk_breakdown entry. Points are added to the reason when > 0."""
+    if points > 0:
+        reason = f"{reason} (+{points})"
+    return {"factor": factor, "points": points, "reason": reason}
+
+
+# ---------------------------------------------------------------------------
+# Risk checks: each returns one risk_breakdown entry for its factor
+# ---------------------------------------------------------------------------
+
+def risk_accident(record, today=None):
+    if record.get("accident_history") is True:
+        return _risk_item("Accident history", ACCIDENT_RISK, "Accident history")
+    return _risk_item("Accident history", 0, "No confirmed accident history")
+
+
+def risk_service_records(record, today=None):
+    if record.get("service_records") == "none":
+        return _risk_item("Service records", NO_SERVICE_RECORD_RISK, "No servicing records")
+    return _risk_item("Service records", 0, "No risk added from service records")
+
+
+def risk_mileage(record, today=None):
+    yearly_km = km_per_year(record, today)
+    if yearly_km is None:
+        return _risk_item("Mileage", 0, "Mileage/year could not be verified")
+    if yearly_km > HIGH_MILEAGE_KM_PER_YEAR:
+        return _risk_item("Mileage", HIGH_MILEAGE_RISK,
+                          f"Very high mileage, about {yearly_km:,.0f} km per year")
+    return _risk_item("Mileage", 0, f"About {yearly_km:,.0f} km/year")
+
+
+def risk_owners(record, today=None):
+    owners = listing_owners(record)
+    if owners is None:
+        return _risk_item("Previous owners", 0, "Owner count unknown")
+    if owners >= MULTIPLE_OWNERS_MIN:
+        return _risk_item("Previous owners", MULTIPLE_OWNERS_RISK, f"{owners} previous owners")
+    return _risk_item("Previous owners", 0, f"{owners} previous owner(s)")
+
+
+def risk_car_age(record, today=None):
+    """CAR_AGE_RISK_PER_YEAR per full year since registration,
+    capped at CAR_AGE_MAX_RISK."""
     age = listing_age_years(record, today)
     if age is None:
-        return 0, None
+        return _risk_item("Car age", 0, "Car age unknown")
     full_years = int(age)
     points = min(full_years * CAR_AGE_RISK_PER_YEAR, CAR_AGE_MAX_RISK)
     if points == int(points):   # show 10 instead of 10.0
         points = int(points)
-    return points, full_years
+    if points == 0:
+        return _risk_item("Car age", 0, "Under 1 year old")
+    return _risk_item("Car age", points, f"Car is {full_years} years old")
+
+
+RISK_CHECKS = [
+    risk_accident, risk_service_records, risk_mileage,
+    risk_owners, risk_car_age,
+]
 
 
 def calculate_risk(record, today=None):
     """Return (risk_score, reasons, breakdown)."""
-    risk = 0
-    reasons = []
-    breakdown = []
-
-    if record.get("accident_history") is True:
-        risk += ACCIDENT_RISK
-        reason = f"Accident history (+{ACCIDENT_RISK})"
-        reasons.append(reason)
-        breakdown.append({
-            "factor": "Accident history",
-            "points": ACCIDENT_RISK,
-            "reason": reason,
-        })
-    else:
-        breakdown.append({
-            "factor": "Accident history",
-            "points": 0,
-            "reason": "No confirmed accident history",
-        })
-
-    if record.get("service_records") == "none":
-        risk += NO_SERVICE_RECORD_RISK
-        reason = f"No servicing records (+{NO_SERVICE_RECORD_RISK})"
-        reasons.append(reason)
-        breakdown.append({
-            "factor": "Service records",
-            "points": NO_SERVICE_RECORD_RISK,
-            "reason": reason,
-        })
-    else:
-        breakdown.append({
-            "factor": "Service records",
-            "points": 0,
-            "reason": "No risk added from service records",
-        })
-
-    yearly_km = km_per_year(record, today)
-
-    if yearly_km is not None and yearly_km > HIGH_MILEAGE_KM_PER_YEAR:
-        risk += HIGH_MILEAGE_RISK
-        reason = (
-            f"Very high mileage, about "
-            f"{yearly_km:,.0f} km per year (+{HIGH_MILEAGE_RISK})"
-        )
-        reasons.append(reason)
-        breakdown.append({
-            "factor": "Mileage",
-            "points": HIGH_MILEAGE_RISK,
-            "reason": reason,
-        })
-    else:
-        if yearly_km is None:
-            mileage_reason = "Mileage/year could not be verified"
-        else:
-            mileage_reason = f"About {yearly_km:,.0f} km/year"
-
-        breakdown.append({
-            "factor": "Mileage",
-            "points": 0,
-            "reason": mileage_reason,
-        })
-
-    owners = listing_owners(record)
-
-    if owners is not None and owners >= MULTIPLE_OWNERS_MIN:
-        risk += MULTIPLE_OWNERS_RISK
-        reason = f"{owners} previous owners (+{MULTIPLE_OWNERS_RISK})"
-        reasons.append(reason)
-        breakdown.append({
-            "factor": "Previous owners",
-            "points": MULTIPLE_OWNERS_RISK,
-            "reason": reason,
-        })
-    else:
-        breakdown.append({
-            "factor": "Previous owners",
-            "points": 0,
-            "reason": (
-                f"{owners} previous owner(s)"
-                if owners is not None
-                else "Owner count unknown"
-            ),
-        })
-
-    age_points, age_years = car_age_risk(record, today)
-
-    if age_points > 0:
-        risk += age_points
-        reason = f"Car is {age_years} years old (+{age_points})"
-        reasons.append(reason)
-        breakdown.append({
-            "factor": "Car age",
-            "points": age_points,
-            "reason": reason,
-        })
-    else:
-        breakdown.append({
-            "factor": "Car age",
-            "points": 0,
-            "reason": (
-                "Under 1 year old"
-                if age_years is not None
-                else "Car age unknown"
-            ),
-        })
-
+    breakdown = [check(record, today) for check in RISK_CHECKS]
+    risk = sum(item["points"] for item in breakdown)
+    reasons = [item["reason"] for item in breakdown if item["points"] > 0]
     return min(risk, MAX_RISK), reasons, breakdown
 
 def classify_risk(risk_score):
