@@ -139,37 +139,36 @@ def collect_input():
                 **spec,
                 "valid_brands": valid_brands
             }
+        print_question_header(question_num, total_questions)
 
-        while True:
-            print_question_header(question_num, total_questions)
-
-            # Question prompt
-            print()
-            print(
-                paint(
-                    f"  {spec['prompt']}",
-                    "bold"
-                )
+        # Question prompt
+        print()
+        print(
+            paint(
+                f"  {spec['prompt']}",
+                "bold"
             )
+        )
 
-            # Multiple-choice options
-            choices = spec.get("choices")
+        # Multiple-choice options
+        choices = spec.get("choices")
 
-            if choices:
-                print()
-
-                if spec.get("compact"):
-                    print_choices(
-                        choices,
-                        compact=True
-                    )
-                else:
-                    print_choices(
-                        choices,
-                        compact=False
-                    )
-
+        if choices:
             print()
+
+            if spec.get("compact"):
+                print_choices(
+                    choices,
+                    compact=True
+                )
+            else:
+                print_choices(
+                    choices,
+                    compact=False
+                )
+
+        print()
+        while True:
 
             try:
                 raw = print_input_prompt()
@@ -179,15 +178,15 @@ def collect_input():
                 print_input_error(str(e))
                 continue
 
-            except (KeyboardInterrupt, EOFError):
-                print(
-                    "\n"
-                    + paint(
-                        "  Input cancelled. Goodbye!",
-                        "yellow"
-                    )
-                )
-                raise SystemExit(0)
+            # except (KeyboardInterrupt, EOFError):
+            #     print(
+            #         "\n"
+            #         + paint(
+            #             "  Input cancelled. Goodbye!",
+            #             "yellow"
+            #         )
+            #     )
+            #     raise SystemExit(0)
 
             record[field_name] = value
 
@@ -722,20 +721,35 @@ def loading_animation(stop_event):
 
 def run_with_loading(function, *args, **kwargs):
     """Run a function while displaying the loading animation."""
-    stop_event = threading.Event()
+    outcome = {}
+
+    def worker():
+        try:
+            outcome["result"] = function(*args, **kwargs)
+        except Exception as e:
+            outcome["error"] = e
 
     thread = threading.Thread(
-        target=loading_animation,
-        args=(stop_event,),
+        target=worker,
         daemon=True
     )
 
     thread.start()
 
+    dots = 0
     try:
-        result = function(*args, **kwargs)
+        while thread.is_alive():
+            dots = (dots % 3) + 1
+            message = "  AI is analyzing your preferences" + "." * dots
+            print(
+                "\033[2K\r" + paint(message, "cyan"),
+                end="",
+                flush=True
+            )
+            time.sleep(0.4)
     finally:
-        stop_event.set()
-        thread.join()
+        print("\033[2K\r", end="", flush=True)  # clears the loading line
 
-    return result
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome["result"]

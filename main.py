@@ -46,4 +46,13 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (KeyboardInterrupt, EOFError):
+        print(
+            "\n"
+            + io.paint(
+                "Thank You for Cruizing with us! Goodbye!",
+                "yellow"
+            )
+        )
