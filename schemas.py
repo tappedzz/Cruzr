@@ -63,6 +63,7 @@ USER_INPUT_SCHEMA = {
             'C': 'Large (8+ seater)',
             'D': "No preference",
         },
+        "values": {'A': 5, 'B': 7, 'C': 8, 'D': None},
         "type": str,
         "len": 1
     },
@@ -73,7 +74,8 @@ USER_INPUT_SCHEMA = {
             'A': 'Automatic transmission',
             'B': 'Manual transmission',
             'C': 'No preference / either is acceptable'
-        },        
+        },
+        "values": {'A': "auto", 'B': "manual", 'C': None},
         "type": str,
         "len": 1
     },
@@ -86,6 +88,7 @@ USER_INPUT_SCHEMA = {
             'C': "Any year is fine (including 2017 and older)",
             'D': "No preference",
         },
+        "values": {'A': 2022, 'B': 2018, 'C': None, 'D': None},
         "type": str,
         "len": 1
     },
@@ -98,6 +101,7 @@ USER_INPUT_SCHEMA = {
             'B': "Moderate remaining COE (4-7 years remaining)",
             'C': "Any remaining COE is acceptable (0-10 years remaining)"
         },
+        "values": {'A': 7, 'B': 4, 'C': None},
         "type": str,
         "len": 1
     },
@@ -113,6 +117,7 @@ USER_INPUT_SCHEMA = {
         "prompt": "Which fuel type do you prefer?",
         "type": str,
         "choices": {'A': "Petrol", 'B': "Hybrid", 'C': "Electric", 'D': "No preference"},
+        "values": {'A': "petrol", 'B': "hybrid", 'C': "electric", 'D': None},
         "len": 1,
     },
     

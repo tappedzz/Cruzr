@@ -26,7 +26,7 @@ def main():
 
     data.save_user_input(user_input)
 
-    listings = data.load_listings()[40:60]
+    listings = data.load_listings()
 
     ai_response = io.run_with_loading(
         ai.enrich,
