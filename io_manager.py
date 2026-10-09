@@ -166,7 +166,7 @@ def collect_input():
         # Hint about going back (not shown on the first question)
         if idx > 0:
             print()
-            print(paint("  (type 'back' to return to the previous question)", "dim"))
+            print(paint("  (type 'back' to return to the previous question, or 'quit' to exit)", "dim"))
 
         print()
 
@@ -181,8 +181,11 @@ def collect_input():
                     if idx == 0:
                         print_input_error("You're already at the first question.")
                         continue
-                    go_back = True 
+                    go_back = True
                     break
+
+                if raw.strip().lower() in ("quit", "exit"):
+                    return {"new_or_load": "Quit"}
 
                 value = validate_input(raw, spec)
 
@@ -671,7 +674,7 @@ def display(results):
                 "  " + paint(">", "bold", "cyan") + " "
             ).strip().lower()
 
-            if choice == "q":
+            if choice in ("q", "quit", "exit"):
                 return
 
             elif choice=="back":
