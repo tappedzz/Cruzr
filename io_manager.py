@@ -13,7 +13,7 @@ if USE_COLOR and os.name == "nt":
     os.system("")  # turns on ANSI colours in older Windows consoles
 
 STYLES = {"bold": "1", "dim": "2", "red": "31", "green": "32",
-          "yellow": "33", "cyan": "36"}
+          "yellow": "33", "cyan": "36", "magenta": "35"}
 MATCH_COLOR = {"Strong match": "green", "Partial match": "yellow", "Weak match": "red"}
 RISK_COLOR = {"Low": "green", "Medium": "yellow", "High": "red"}
 CONFIDENCE_COLOR = {"High": "green", "Medium": "yellow", "Low": "red"}
@@ -622,41 +622,34 @@ def display(results):
             )
 
             # Preference match bar
+            match_color = MATCH_COLOR[result["match_band"]]
             print(
                 f"      Preference  "
-                f"{bar(
-                    result['match_score'],
-                    MATCH_COLOR[result['match_band']]
-                )} "
-                f"{result['match_score']:.0f}  "
-                f"{result['match_band']}"
+                f"{bar(result['match_score'], match_color)} "
+                f"{paint(f'{result["match_score"]:.0f}  {result["match_band"]}', match_color)}"
             )
 
             # Risk bar
+            risk_color = RISK_COLOR[result["risk_category"]]
             print(
                 f"      Risk        "
-                f"{bar(
-                    result['risk_score'],
-                    RISK_COLOR[result['risk_category']]
-                )} "
-                f"{result['risk_score']}  "
-                f"{result['risk_category']}"
+                f"{bar(result['risk_score'], risk_color)} "
+                f"{paint(f'{result["risk_score"]}  {result["risk_category"]}', risk_color)}"
             )
 
             # Confidence bar
+            confidence_color = CONFIDENCE_COLOR[result["confidence_band"]]
             print(
                 f"      Confidence  "
-                f"{bar(
-                    result['confidence'],
-                    CONFIDENCE_COLOR[result['confidence_band']]
-                )} "
-                f"{result['confidence']}  "
-                f"{result['confidence_band']}"
+                f"{bar(result['confidence'], confidence_color)} "
+                f"{paint(f'{result["confidence"]}  {result["confidence_band"]}', confidence_color)}"
             )
 
+            # Rank score
+            rank_score = result["rank_score"]
             print(
-                f"      Rank score: "
-                f"{result['rank_score']:.1f}"
+                f"      Rank Score: "
+                + paint(f"{rank_score:.1f}", "magenta")
             )
 
         print()
