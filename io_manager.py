@@ -12,6 +12,20 @@ USE_COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
 if USE_COLOR and os.name == "nt":
     os.system("")  # turns on ANSI colours in older Windows consoles
 
+#conidence score mapping
+CONFIDENCE_LABELS ={
+    "accident_history": "Accident history",
+    "service_records": "Service records",
+    "coe_left_months": "COE remaining",
+    "mileage_km": "Mileage",
+    "reg_date": "Registration date",
+    "owners": "No. of owners",
+    "price": "Price",
+    "transmission": "Transmission",
+    "fuel_type": "Fuel type",
+    "seats":"Seats",
+    "car_type":"Car type",
+}
 STYLES = {"bold": "1", "dim": "2", "reverse": "7", "red": "31", "green": "32",
           "yellow": "33", "cyan": "36", "magenta": "35",
           "blue": "34", "bright_cyan": "96", "bright_blue": "94",
@@ -473,7 +487,7 @@ def display_recommendation_details(result):
     print()
 
     for item in result.get("confidence_breakdown", []):
-        field = item["field"]
+        field = CONFIDENCE_LABELS.get(item["field"], item["field"].replace("_", " ").capitalize())
         weight = item["weight"]
 
         if item["verified"]:
