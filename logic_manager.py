@@ -40,41 +40,12 @@ HIGH_MILEAGE_RISK = 20
 HIGH_MILEAGE_KM_PER_YEAR = 20_000
 MULTIPLE_OWNERS_RISK = 10
 MULTIPLE_OWNERS_MIN = 3
-OTHER_ISSUES_MAX_RISK = 30
 MAX_RISK = 100
 
 LOW_RISK_MAX = 29                # 0-29 Low, 30-59 Medium, 60-100 High
 MEDIUM_RISK_MAX = 59
 
 UNVERIFIED_LIMIT = 2
-
-# Risk points for each issue the AI can report (keys from schemas.OTHER_ISSUE_TYPES)
-ISSUE_RISK = {
-    "flood_damage": 20,
-    "engine_gearbox": 20,
-    "warning_lights": 10,
-    "overheating": 10,
-    "rust_body_damage": 10,
-    "ageing_battery": 10,
-    "ex_phv_taxi": 10,
-    "heavy_modifications": 10,
-    "tyres": 5,
-    "aircon": 5,
-}
-
-# How each issue is shown to the user
-ISSUE_LABELS = {
-    "flood_damage": "Flood damage",
-    "engine_gearbox": "Engine/gearbox problem",
-    "warning_lights": "Warning lights on",
-    "overheating": "Overheating/cooling issues",
-    "rust_body_damage": "Rust or body damage",
-    "ageing_battery": "Ageing hybrid/EV battery",
-    "ex_phv_taxi": "Ex-private hire/taxi",
-    "heavy_modifications": "Heavy modifications",
-    "tyres": "Tyres need changing",
-    "aircon": "Aircon not cold",
-}
 
 CONFIDENCE_WEIGHTS = {
     "accident_history": 15, "service_records": 15, "coe_left_months": 10,
@@ -535,21 +506,6 @@ def km_per_year(record, today=None):
     return mileage / max(age, 1)
 
 
-def other_issues_risk(record):
-    """Points for the extra issues the AI found, capped at OTHER_ISSUES_MAX_RISK.
-    Returns (points, reasons). Unknown issue names are ignored."""
-    points = 0
-    reasons = []
-    for issue in dict.fromkeys(record.get("other_issues") or []):  # drop repeats
-        if issue in ISSUE_RISK:
-            points += ISSUE_RISK[issue]
-            reasons.append(f"{ISSUE_LABELS[issue]} (+{ISSUE_RISK[issue]})")
-    if points > OTHER_ISSUES_MAX_RISK:
-        reasons.append(f"Other issues capped at +{OTHER_ISSUES_MAX_RISK}")
-        points = OTHER_ISSUES_MAX_RISK
-    return points, reasons
-
-
 def calculate_risk(record, today=None):
     """Return (risk_score, reasons, breakdown)."""
     risk = 0
@@ -634,28 +590,6 @@ def calculate_risk(record, today=None):
                 if owners is not None
                 else "Owner count unknown"
             ),
-        })
-
-    issue_points, issue_reasons = other_issues_risk(record)
-
-    risk += issue_points
-    reasons.extend(issue_reasons)
-
-    issues = dict.fromkeys(record.get("other_issues") or [])
-
-    if issues:
-        for issue in issues:
-            if issue in ISSUE_RISK:
-                breakdown.append({
-                    "factor": ISSUE_LABELS[issue],
-                    "points": ISSUE_RISK[issue],
-                    "reason": ISSUE_LABELS[issue],
-                })
-    else:
-        breakdown.append({
-            "factor": "Other issues",
-            "points": 0,
-            "reason": "No reported issues",
         })
 
     return min(risk, MAX_RISK), reasons, breakdown
