@@ -10,6 +10,7 @@ import schemas
 # ---------------------------------------------------------------------------
 
 # User preference matching: score starts at 100, penalties are subtracted
+BUDGET_FILTER_TOLERANCE_PCT = 25 # pre-API: drop listings more than this % over budget
 BUDGET_TOLERANCE_PCT = 10        # more than 10% over budget -> reject
 BUDGET_PENALTY_PER_PCT = 2.5     # 5% over -> 12.5, 10% over -> 25
 BUDGET_MAX_PENALTY = 25
@@ -87,12 +88,6 @@ CONFIDENCE_MEDIUM_MIN = 50        # below this is Low
 
 RANK_MATCH_WEIGHT = 0.6
 RANK_RISK_WEIGHT = 0.4
-# What each multiple-choice answer (A/B/C) means as a value
-SEATS_BY_CHOICE = {"A": 5, "B": 7, "C": 8}
-MIN_COE_YEARS_BY_CHOICE = {"A": 7, "B": 4, "C": None}        # None = no minimum
-MIN_YEAR_BY_CHOICE = {"A": 2022, "B": 2018, "C": None}
-TRANSMISSION_BY_CHOICE = {"A": "auto", "B": "manual", "C": None}
-
 REG_DATE_FORMAT = "%d %b %Y"     # '28 Jul 2020', as normalized by data_manager 
 
 # ---------------------------------------------------------------------------
@@ -100,49 +95,64 @@ REG_DATE_FORMAT = "%d %b %Y"     # '28 Jul 2020', as normalized by data_manager
 # Every helper returns None when the user has no preference.
 # ---------------------------------------------------------------------------
 
-def _answer_value(user_input, field, value_by_choice):
-    """Look up the value behind a multiple-choice answer.
-    io_manager stores the option text (e.g. 'Mid-size (7-seater)'), so find
-    which letter that text belongs to in USER_INPUT_SCHEMA."""
-    answer = user_input.get(field)
+def _choice_key(field, answer):
+    """MCQ choices from USER_INPUT_SCHEMA"""
     choices = schemas.USER_INPUT_SCHEMA[field]["choices"]
-    for letter, text in choices.items():
-        if text == answer:
-            return value_by_choice.get(letter)
+    answer = str(answer).strip()
+    if answer in choices:
+        return answer
+    for key, text in choices.items():
+        if text.lower() == answer.lower():
+            return key
     return None
+
+def _answer_value(user_input, field):
+    """Value behind a multiple-choice answer,
+    Returns None for 'No preference'.
+    """
+    answer = user_input.get(field)
+    if not answer:
+        return None
+    key = _choice_key(field, answer)
+    return schemas.USER_INPUT_SCHEMA[field]["values"].get(key)
 
 
 def preferred_seats(user_input):
-    return _answer_value(user_input, "seater", SEATS_BY_CHOICE)
+    return _answer_value(user_input, "seater")
 
 
 def preferred_min_coe_years(user_input):
-    return _answer_value(user_input, "coe", MIN_COE_YEARS_BY_CHOICE)
+    return _answer_value(user_input, "coe")
 
 
 def preferred_min_year(user_input):
-    return _answer_value(user_input, "manufacturing_year", MIN_YEAR_BY_CHOICE)
+    return _answer_value(user_input, "manufacturing_year")
 
 
 def preferred_transmission(user_input):
-    return _answer_value(user_input, "transmission", TRANSMISSION_BY_CHOICE)
+    return _answer_value(user_input, "transmission")
+
+
+def preferred_fuel_type(user_input):
+    return _answer_value(user_input, "fuel_type")
+
 
 def preferred_car_types(user_input):
-    """List of lowercase car types, e.g. ['suv', 'mpv']."""
-    car_types = user_input.get("car_type")
-    return car_types if car_types else None
+    car_types = user_input.get("car_type") or []
+    if isinstance(car_types, str):
+        car_types = car_types.split(",")
+    choices = schemas.USER_INPUT_SCHEMA["car_type"]["choices"]
+    types = []
+    for token in car_types:
+        key = _choice_key("car_type", token)
+        if key:
+            types.append(choices[key].lower())
+    return types or None
 
 def preferred_max_mileage(user_input):
     return user_input.get("max_mileage") or None   # 0 or missing -> no limit
 
-def preferred_fuel_type(user_input):
-    fuel_type = user_input.get("fuel_type")
-    if not fuel_type or "no preference" in fuel_type.lower():
-        return None
-    return fuel_type.lower()
-
 def preferred_brand(user_input):
-    """Not asked yet by io_manager -> None until the question is added."""
     brand = user_input.get("brand")
     return brand.lower() if brand else None
 
@@ -255,6 +265,14 @@ def fuel_category(fuel_type):
     if "petrol" in fuel_type:
         return "petrol"
     return fuel_type
+
+def filter_over_budget(listings, budget):
+    """Drop listings priced more than BUDGET_FILTER_TOLERANCE_PCT above the
+    user's budget. Listings with an unknown price are kept."""
+    if not budget:
+        return listings
+    limit = budget * (100 + BUDGET_FILTER_TOLERANCE_PCT) / 100
+    return [l for l in listings if l.get("price") is None or l.get("price") <= limit]
 
 def penalty_budget(record, user_input):
     price = record.get("price")

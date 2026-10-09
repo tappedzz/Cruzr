@@ -12,8 +12,10 @@ USE_COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
 if USE_COLOR and os.name == "nt":
     os.system("")  # turns on ANSI colours in older Windows consoles
 
-STYLES = {"bold": "1", "dim": "2", "red": "31", "green": "32",
-          "yellow": "33", "cyan": "36", "magenta": "35"}
+STYLES = {"bold": "1", "dim": "2", "reverse": "7", "red": "31", "green": "32",
+          "yellow": "33", "cyan": "36", "magenta": "35",
+          "blue": "34", "bright_cyan": "96", "bright_blue": "94",
+          "bright_magenta": "95"}
 MATCH_COLOR = {"Strong match": "green", "Partial match": "yellow", "Weak match": "red"}
 RISK_COLOR = {"Low": "green", "Medium": "yellow", "High": "red"}
 CONFIDENCE_COLOR = {"High": "green", "Medium": "yellow", "Low": "red"}
@@ -29,7 +31,7 @@ def paint(text, *styles):
 
 def bar(value, color, width=20):
     filled = round(width * max(0, min(value, 100)) / 100)
-    return "[" + paint("#" * filled, color) + paint("-" * (width - filled), "dim") + "]"
+    return paint("█" * filled, color) + paint("░" * (width - filled), "dim")
 
 
 def warning_line(text):
@@ -49,8 +51,18 @@ def print_banner():
 |  $$$$$$/| $$      |  $$$$$$/ /$$$$$$$$| $$      
  \______/ |__/       \______/ |________/|__/      
 """
-    print(BANNER)
-    print("Welcome to an AI-powered car recommendation system.\n"+"="*80)
+    # gradient changing
+    gradient = ["bright_cyan", "bright_cyan", "cyan", "cyan",
+                "bright_blue", "bright_blue", "blue", "blue"]
+    lines = BANNER.strip("\n").split("\n")
+
+    print()
+    for line, color in zip(lines, gradient):
+        print("  " + paint(line, "bold", color))
+
+    print()
+    print("  " + paint("AI-powered used car recommendations", "bold"))
+    print("  " + paint("Answer a few questions and we'll shortlist the best listings for you.", "dim"))
 
 def print_section_header(title):
     """Print a styled section header matching the recommendation display."""
@@ -61,14 +73,16 @@ def print_section_header(title):
 
 def print_question_header(question_num, total_questions):
     """Print the question number/progress indicator."""
+    bar_width=30
+    filled = round(bar_width * question_num / total_questions)
+    percent = round(100 * question_num / total_questions)
     print()
     print(
-        paint(
-            f"  QUESTION {question_num} / {total_questions}",
-            "bold",
-            "cyan"
-        )
+            "  " + paint(f"QUESTION {question_num:>2} / {total_questions}", "bold", "cyan")
+            + "  " + paint("█" * filled, "cyan") + paint("░" * (bar_width - filled), "dim") + " "
+            + paint(f"{percent}%", "dim")
     )
+
     print(paint("  " + "-" * (WIDTH - 2), "dim"))
 
 
@@ -609,47 +623,51 @@ def display(results):
                 else "Price unknown"
             )
 
+            # Each recommendation is a card with a border down the left
+            edge = paint("│", "dim")
+
+            # Rank badge, gold for the top pick
+            badge_color = "yellow" if result["rank"] == 1 else "cyan"
+            badge = paint(f" #{result['rank']} ", "reverse", "bold", badge_color)
+
             print()
             print(
-                f"  {result['rank']}) "
-                + paint(result["title"], "bold")
+                "  " + paint("╭─", "dim") + badge
+                + paint("─ ", "dim") + paint(result["title"], "bold")
             )
 
             print(
-                f"      {paint(result['platform'], 'cyan')}  |  "
-                f"{paint(price, 'bold')}"
+                f"  {edge}  {paint(result['platform'], 'cyan')}"
+                + paint("  ·  ", "dim")
+                + paint(price, "bold", "green")
             )
+            print(f"  {edge}")
 
-            # Preference match bar
-            match_color = MATCH_COLOR[result["match_band"]]
-            print(
-                f"      Preference  "
-                f"{bar(result['match_score'], match_color)} "
-                f"{paint(f'{result["match_score"]:.0f}  {result["match_band"]}', match_color)}"
-            )
+            # Preference, risk and confidence bars
+            scores = [
+                ("Preference", result["match_score"], result["match_band"], MATCH_COLOR),
+                ("Risk", result["risk_score"], result["risk_category"], RISK_COLOR),
+                ("Confidence", result["confidence"], result["confidence_band"], CONFIDENCE_COLOR),
+            ]
 
-            # Risk bar
-            risk_color = RISK_COLOR[result["risk_category"]]
-            print(
-                f"      Risk        "
-                f"{bar(result['risk_score'], risk_color)} "
-                f"{paint(f'{result["risk_score"]}  {result["risk_category"]}', risk_color)}"
-            )
+            # a blank bordered line after each bar so the rows don't look crammed
+            for label, value, band, colors in scores:
+                color = colors[band]
+                print(
+                    f"  {edge}  {label:<14}{bar(value, color)}   "
+                    + paint(f"{value:>3.0f}", "bold", color)
+                    + "   " + paint(band, color)
+                )
+                print(f"  {edge}")
 
-            # Confidence bar
-            confidence_color = CONFIDENCE_COLOR[result["confidence_band"]]
+            # Rank score, set apart by a thin divider
+            print(f"  {edge}  " + paint("─" * 14, "dim"))
             print(
-                f"      Confidence  "
-                f"{bar(result['confidence'], confidence_color)} "
-                f"{paint(f'{result["confidence"]}  {result["confidence_band"]}', confidence_color)}"
+                f"  {edge}  {'Rank score':<14}"
+                + paint(f"{result['rank_score']:.1f}", "bold", "magenta")
             )
-
-            # Rank score
-            rank_score = result["rank_score"]
-            print(
-                f"      Rank Score: "
-                + paint(f"{rank_score:.1f}", "magenta")
-            )
+            print("  " + paint("╰" + "─" * (WIDTH - 3), "dim"))
+            print()
 
         print()
         print(paint("-" * WIDTH, "dim"))
@@ -697,30 +715,12 @@ def print_json(c):
 if __name__ == "__main__":
     print(collect_input())
 
-def loading_animation(stop_event):
-    """Display an animated three-dot loading message."""
-    dots = 0
-
-    while not stop_event.is_set():
-        dots = (dots % 3) + 1
-
-        message = "  AI is analyzing your preferences" + "." * dots
-
-        # Clear the entire line, then print the updated message
-        print(
-            "\033[2K\r" + paint(message, "cyan"),
-            end="",
-            flush=True
-        )
-
-        time.sleep(0.4)
-
-    # Clear the loading line when finished
-    print("\033[2K\r", end="", flush=True)
+SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 
 
 def run_with_loading(function, *args, **kwargs):
-    """Run a function while displaying the loading animation."""
+    """Run a function in the background while showing a spinner.
+    The main thread only animates, so Ctrl+C works immediately."""
     outcome = {}
 
     def worker():
@@ -736,20 +736,34 @@ def run_with_loading(function, *args, **kwargs):
 
     thread.start()
 
-    dots = 0
+    start = time.time()
+    frame = 0
+    print("\033[?25l", end="")  # hide the cursor while spinning
+
     try:
         while thread.is_alive():
-            dots = (dots % 3) + 1
-            message = "  AI is analyzing your preferences" + "." * dots
-            print(
-                "\033[2K\r" + paint(message, "cyan"),
-                end="",
-                flush=True
+            elapsed = time.time() - start
+            message = (
+                "  " + paint(SPINNER[frame % len(SPINNER)], "bold", "cyan")
+                + " " + paint("AI is analyzing your preferences", "cyan")
+                + paint(f"  {elapsed:4.1f}s", "dim")
             )
-            time.sleep(0.4)
+
+            # Clear the entire line, then print the updated message
+            print("\033[2K\r" + message, end="", flush=True)
+
+            frame += 1
+            time.sleep(0.1)
     finally:
-        print("\033[2K\r", end="", flush=True)  # clears the loading line
+        # clear the loading line and show the cursor again
+        print("\033[2K\r\033[?25h", end="", flush=True)
 
     if "error" in outcome:
         raise outcome["error"]
+
+    print(
+        "  " + paint("✓", "bold", "green") + " "
+        + paint(f"Analysis complete in {time.time() - start:.1f}s", "green")
+    )
+
     return outcome["result"]
