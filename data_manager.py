@@ -47,6 +47,8 @@ def load_listings():
         listings = carousell_listings + sgcarmart_listings
         save(listings, AGGREGATED_LISTINGS)
 
+    return listings
+
 def query(listings, filter_fn):
     raise NotImplementedError  # TODO
 
