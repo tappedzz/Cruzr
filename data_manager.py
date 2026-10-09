@@ -37,25 +37,15 @@ def save_user_input(record, path=USER_INPUT_FILE):
     """Save the user's answers. Returns (True, "") or (False, reason)."""
     return _write_json(record, path)
 
-
 def load_listings():
     listings = load(AGGREGATED_LISTINGS)
-    if not isinstance(listings, list):  # missing, corrupt or wrong shape -> rebuild
+    if listings is None:
         carousell_listings = load(CAROUSELL_LISTINGS)
         sgcarmart_listings = load(SGCARMART_LISTINGS)
-        # a missing/corrupt raw file counts as no listings from that platform
-        if not isinstance(carousell_listings, list):
-            carousell_listings = []
-        if not isinstance(sgcarmart_listings, list):
-            sgcarmart_listings = []
         carousell_listings = normalize_listings(carousell_listings, "carousell")
         sgcarmart_listings = normalize_listings(sgcarmart_listings, "sgcarmart")
         listings = carousell_listings + sgcarmart_listings
-        # don't cache an empty list, or we'd never rebuild once the raw files are back
-        if listings:
-            save(listings, AGGREGATED_LISTINGS)
-
-    return listings
+        save(listings, AGGREGATED_LISTINGS)
 
 def query(listings, filter_fn):
     raise NotImplementedError  # TODO
@@ -88,12 +78,7 @@ def _normalize_listing(raw, platform):
     listing["coe_left_months"] = _parse_coe_months(raw.get(mapping["coe_left_months"]))             
     listing["depreciation_yr"] = _to_number(raw.get(mapping["depreciation_yr"])) 
     listing["owners"] = _to_number(raw.get(mapping["owners"]))
-    fuel_type = raw.get(mapping["fuel_type"])
-
-    if isinstance(fuel_type, dict):
-        fuel_type = fuel_type.get("propellant")
-
-    listing["fuel_type"] = fuel_type
+    listing["fuel_type"] = raw.get(mapping["fuel_type"])
 
     return listing
 
