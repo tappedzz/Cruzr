@@ -4,6 +4,7 @@
 from datetime import date, datetime
 import schemas
 
+
 # ---------------------------------------------------------------------------
 # Rule settings
 # ---------------------------------------------------------------------------
@@ -648,6 +649,97 @@ def classify_risk(risk_score):
         return "Medium"
     return "High"
 
+# ---------------------------------------------------------------------------
+# Insurance Recommendation Logic
+# ---------------------------------------------------------------------------
+
+def recommend_insurance(car, today=None):
+    """
+    Recommend motor insurance coverage based on car listing details.
+    """
+    if today is None:
+        today = datetime.today().date()
+
+    price = car.get("price")
+    coe_left = car.get("coe_left_months")
+    reg_date = car.get("reg_date")
+
+    age_years = None
+
+    if reg_date:
+        for fmt in ("%d %b %Y", "%b %Y", "%Y-%m"):
+            try:
+                registered = datetime.strptime(reg_date, fmt).date()
+                age_years = (
+                    today.year - registered.year
+                    - ((today.month, today.day)
+                       < (registered.month, registered.day))
+                )
+                break
+            except ValueError:
+                continue
+
+    # Missing information: avoid making a strong recommendation.
+    if price is None or coe_left is None:
+        return {
+            "recommended_coverage": None,
+            "reason": [
+                "Insufficient car information to make a useful "
+                "coverage recommendation."
+            ],
+            "alternatives": [
+                "comprehensive",
+                "third_party_fire_theft",
+                "third_party_only",
+            ],
+            "premium_estimate_sgd": None,
+            "premium_status": "quote_required",
+        }
+
+    # Starting heuristics; adjust after evaluating sample listings.
+    if price >= 80000:
+        coverage = "comprehensive"
+        reason = (
+            "Consider comprehensive coverage because the car's "
+            "listed price is relatively high."
+        )
+        alternatives = [
+            "third_party_fire_theft",
+            "third_party_only",
+        ]
+
+    elif price <= 20000 and coe_left <= 24:
+        coverage = "third_party_only"
+        reason = (
+            "Limited coverage may be worth considering because "
+            "the car has a relatively low listed price and little "
+            "COE remaining. You would bear the cost of damage "
+            "to your own car."
+        )
+        alternatives = [
+            "third_party_fire_theft",
+            "comprehensive",
+        ]
+
+    else:
+        coverage = "third_party_fire_theft"
+        reason = (
+            "Consider TPFT as a middle-ground option. Compare "
+            "its quote and policy benefits against comprehensive "
+            "coverage before deciding."
+        )
+        alternatives = [
+            "comprehensive",
+            "third_party_only",
+        ]
+
+    return {
+        "recommended_coverage": coverage,
+        "reason": [reason],
+        "alternatives": alternatives,
+        "premium_estimate_sgd": None,
+        "premium_status": "quote_required",
+    }
 
 # ---------------------------------------------------------------------------
 # Pipeline functions called by main.py
@@ -725,6 +817,11 @@ def evaluate_recommendations(ai_response, listings, user_input, today=None):
             enriched_listing,
             user_input,
             today
+        )
+        
+        evaluation["insurance"] = recommend_insurance(
+            enriched_listing,
+            today=today,
         )
 
         evaluation["listing"] = dict(enriched_listing)
