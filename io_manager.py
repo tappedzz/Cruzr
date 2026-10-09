@@ -201,6 +201,9 @@ def collect_input():
 
         record[field_name] = value
 
+        if value =="Quit":
+            return record
+
         if value == "Load Recommendation":
             print()
             print(paint("  Loading previous recommendations...", "cyan"))
@@ -249,11 +252,17 @@ def validate_input(raw, spec):
     
     # test for MCQs
     if spec.get("len") :
-            if raw.upper() not in spec["choices"].keys():
-                raise ValueError(f"Invalid choice '{raw}', Please enter one of this {', '.join(choices)}")
-            else:
-                value = spec["choices"][raw.upper()]
-                return value
+            # letter
+            if raw.upper() in choices:
+                return choices[raw.upper()]
+
+            # full option text
+            for key, text in choices.items():
+                if raw.lower() == text.lower():
+                    return text
+
+            # 3) neither matched
+            raise ValueError(f"Invalid choice '{raw}', Please enter one of this {', '.join(choices)}")
 
     #k and m converter (also used for int fields like mileage, so 80k / 80,000 work)
     if spec["type"] in (int, float):
@@ -583,8 +592,8 @@ def display(results):
     """Display recommendation summary with bars and allow detail selection."""
 
     if not results:
-        print("\n" + paint("No suitable cars found.", "yellow"))
-        return
+        print("\n" + paint("No suitable cars found. Please start a new search.", "yellow"))
+        return "restart" #goes straight back to qn 1
 
     while True:
         print("\n" + paint("=" * WIDTH, "cyan"))
@@ -654,6 +663,7 @@ def display(results):
         print(paint("-" * WIDTH, "dim"))
         print("  Enter a recommendation number to view its details.")
         print("  Enter Q to exit.")
+        print("  Enter 'back' to start a new search.")
         print(paint("-" * WIDTH, "dim"))
 
         while True:
@@ -664,17 +674,20 @@ def display(results):
             if choice == "q":
                 return
 
+            elif choice=="back":
+                return "restart"
+
             try:
                 number = int(choice)
             except ValueError:
                 print_input_error(
-                    f"Please enter a number from 1 to {len(results)}, or Q."
+                    f"Please enter a number from 1 to {len(results)}, Q, or 'back'."
                 )
                 continue
 
             if not 1 <= number <= len(results):
                 print_input_error(
-                    f"Please enter a number from 1 to {len(results)}, or Q."
+                    f"Please enter a number from 1 to {len(results)}, or Q, or 'back'."
                 )
                 continue
 

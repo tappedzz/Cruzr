@@ -9,10 +9,11 @@ Define the boundary so we know what each module expects from another
 USER_INPUT_SCHEMA = {
 
     "new_or_load":{
-        "prompt":"Do you want to load your previous recommendations or search for new cars?",
+        "prompt":"Do you want to load your previous recommendations or search for new cars or quit? (A/B/Q)",
         "choices":{
             'A' : "Load Recommendation",
-            'B' : "Search for new recommendations"
+            'B' : "Search for new recommendations",
+            'Q' : "Quit"
         },
         "type": str,
         "len": 1,
