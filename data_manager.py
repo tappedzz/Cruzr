@@ -80,7 +80,7 @@ def _normalize_listing(raw, platform):
     listing["coe_left_months"] = _parse_coe_months(raw.get(mapping["coe_left_months"]))             
     listing["depreciation_yr"] = _to_number(raw.get(mapping["depreciation_yr"])) 
     listing["owners"] = _to_number(raw.get(mapping["owners"]))
-    listing["fuel_type"] = raw.get(mapping["fuel_type"])
+    listing["fuel_type"] = _normalize_fuel_type(raw.get(mapping["fuel_type"]))
 
     return listing
 
@@ -108,6 +108,27 @@ def _to_number(text) -> float | None:
         return float(cleaned)
     except ValueError:
         return None
+
+def _normalize_fuel_type(value) -> str | None:
+    """Normalize platform fuel values to 'Petrol', 'Diesel', 'Electric' or 'Hybrid'.
+    carousell: {'propellant': 'Petrol-Electric'} -> 'Hybrid'
+    sgcarmart: 'Diesel (Euro 5 Engine and Above)' -> 'Diesel'
+    """
+    if isinstance(value, dict):
+        value = value.get("propellant")
+    if _is_missing(value):
+        return None
+    fuel = str(value).lower()
+    if "hybrid" in fuel or ("electric" in fuel and "petrol" in fuel) \
+            or ("electric" in fuel and "diesel" in fuel):
+        return "Hybrid"
+    if "electric" in fuel:
+        return "Electric"
+    if "diesel" in fuel:
+        return "Diesel"
+    if "petrol" in fuel:
+        return "Petrol"
+    return None
 
 def _parse_reg_date(raw) -> str | None:
     """Normalize reg_date
