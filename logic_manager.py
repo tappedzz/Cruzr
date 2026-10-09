@@ -10,6 +10,7 @@ import schemas
 # ---------------------------------------------------------------------------
 
 # User preference matching: score starts at 100, penalties are subtracted
+BUDGET_FILTER_TOLERANCE_PCT = 25 # pre-API: drop listings more than this % over budget
 BUDGET_TOLERANCE_PCT = 10        # more than 10% over budget -> reject
 BUDGET_PENALTY_PER_PCT = 2.5     # 5% over -> 12.5, 10% over -> 25
 BUDGET_MAX_PENALTY = 25
@@ -255,6 +256,14 @@ def fuel_category(fuel_type):
     if "petrol" in fuel_type:
         return "petrol"
     return fuel_type
+
+def filter_over_budget(listings, budget):
+    """Drop listings priced more than BUDGET_FILTER_TOLERANCE_PCT above the
+    user's budget. Listings with an unknown price are kept."""
+    if not budget:
+        return listings
+    limit = budget * (100 + BUDGET_FILTER_TOLERANCE_PCT) / 100
+    return [l for l in listings if l.get("price") is None or l.get("price") <= limit]
 
 def penalty_budget(record, user_input):
     price = record.get("price")

@@ -3,6 +3,7 @@ from dotenv import load_dotenv
 import requests
 import json
 from schemas import AI_RESPONSE_SCHEMA, CAR_TYPES, OTHER_ISSUE_TYPES
+import logic_manager as logic
 
 load_dotenv()
 API_KEY = os.getenv("OPENROUTER_API_KEY")
@@ -14,18 +15,19 @@ PROMPT_LISTING_FIELDS = [
     "mileage_km", "reg_date", "coe_left_months",
     "owners", "transmission", "fuel_type", # description
 ]
-DESCRIPTION_MAX_LEN = 400
+DESCRIPTION_MAX_LEN = 800
 
-def format_listings(listings):
+def format_listings(listings, budget=None):
     """Build a compact listing block instead of a full json dump.
     only relevant fields, nulls dropped, description truncated.
     """
+    listings = logic.filter_over_budget(listings, budget)
     lines = []
     for listing in listings:
         parts = []
         for key in PROMPT_LISTING_FIELDS:
             value = listing.get(key)
-            if value is None: # no data will show as unknown
+            if value is None:
                 parts.append(f"{key}=unknown")
                 continue
             if key == "price":
@@ -77,7 +79,7 @@ def build_prompt(user_input, listings):
                 f"Other preferences: {user_input['preferences']}\n"
 
     prompt = BASE_PROMPT + ASSESSMENT_INSTRUCTIONS + USER_PREFS \
-    + f"\n\n== AVAILABLE LISTINGS ==\n {format_listings(listings)}\n\n" \
+    + f"\n\n== AVAILABLE LISTINGS ==\n {format_listings(listings, user_input.get('budget'))}\n\n" \
     + "== END OF LISTINGS =="
 
     return prompt
