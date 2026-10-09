@@ -14,7 +14,7 @@ def main():
     else:
         user_input = io.collect_input()
 
-    if len(user_input) == 1:
+    if user_input.get("new_or_load") == "Load Recommendation":
         previous = data.load()
 
         if previous is None:

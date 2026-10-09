@@ -130,12 +130,9 @@ def print_input_error(message):
     )
 
 def collect_input():
-    """Prompt the user for what car they want (free text), validate, re-prompt
-    on bad input, return a clean typed dict."""
-    # TODO: Are we doing fully free text input or have typed inputs
-    # like budget (integer range)
-    # Suggestion: we let user make choices, like car type, budget
-    # then the last input is free text for any other user preferences
+    """Prompt the user for what car they want, validate, re-prompt on bad
+    input, and let the user type 'back' to return to the previous question.
+    Returns a clean typed dict."""
     listings = data.load_listings()
     valid_brands = data.get_unique_brands(listings)
 
@@ -146,86 +143,70 @@ def collect_input():
 
     print_section_header("CAR PREFERENCES")
 
-    for question_num, (field_name, spec) in enumerate(fields, start=1):
+    idx = 0
+    while idx < total_questions:
+        field_name, spec = fields[idx]
+        question_num = idx + 1
 
         if field_name == "brand":
-            spec = {
-                **spec,
-                "valid_brands": valid_brands
-            }
+            spec = {**spec, "valid_brands": valid_brands}
+
         print_question_header(question_num, total_questions)
 
         # Question prompt
         print()
-        print(
-            paint(
-                f"  {spec['prompt']}",
-                "bold"
-            )
-        )
+        print(paint(f"  {spec['prompt']}", "bold"))
 
         # Multiple-choice options
         choices = spec.get("choices")
-
         if choices:
             print()
+            print_choices(choices, compact=bool(spec.get("compact")))
 
-            if spec.get("compact"):
-                print_choices(
-                    choices,
-                    compact=True
-                )
-            else:
-                print_choices(
-                    choices,
-                    compact=False
-                )
+        # Hint about going back (not shown on the first question)
+        if idx > 0:
+            print()
+            print(paint("  (type 'back' to return to the previous question)", "dim"))
 
         print()
-        while True:
 
+        # only the input line repeats on a bad answer, not the whole question
+        go_back = False
+        while True:
             try:
                 raw = print_input_prompt()
+
+                # Handle 'back' BEFORE validation so it never reaches validate_input
+                if raw.strip().lower() == "back":
+                    if idx == 0:
+                        print_input_error("You're already at the first question.")
+                        continue
+                    go_back = True 
+                    break
+
                 value = validate_input(raw, spec)
 
             except ValueError as e:
                 print_input_error(str(e))
                 continue
 
-            # except (KeyboardInterrupt, EOFError):
-            #     print(
-            #         "\n"
-            #         + paint(
-            #             "  Input cancelled. Goodbye!",
-            #             "yellow"
-            #         )
-            #     )
-            #     raise SystemExit(0)
-
-            record[field_name] = value
-
-            if value == "Load Recommendation":
-                print()
-                print(
-                    paint(
-                        "  Loading previous recommendations...",
-                        "cyan"
-                    )
-                )
-                return record
+            # ctrl c handler removed here so main.py goodbye message is used
 
             break
 
-    print()
-    print(paint("=" * WIDTH, "cyan"))
-    print(
-        paint(
-            "  PREFERENCES COMPLETE",
-            "bold",
-            "green"
-        )
-    )
-    print(paint("=" * WIDTH, "cyan"))
+        # leave the input loop first, then step back a question
+        if go_back:
+            idx -= 1
+            continue
+
+        record[field_name] = value
+
+        if value == "Load Recommendation":
+            print()
+            print(paint("  Loading previous recommendations...", "cyan"))
+            return record
+
+        idx += 1
 
     return record
 
