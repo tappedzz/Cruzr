@@ -451,22 +451,31 @@ def display_recommendation_details(result):
     print()
 
     for item in result.get("risk_breakdown", []):
-        factor = item["factor"]
-        points = item["points"]
-        reason = item["reason"]
+            factor = item["factor"]
+            points = item["points"]
+            reason = item["reason"]
 
-        if points > 0:
-            print(
-                f"    {factor:<22}"
-                + paint(f"+{points}", "red")
-            )
-            print(f"      {reason}")
-        else:
-            print(
-                f"    {factor:<22}"
-                + paint("✓", "green")
-                + f" {reason}"
-            )
+            if points == 0:
+                # confirmed fine
+                print(
+                    f"    {factor:<22}"
+                    + paint("✓", "green")
+                    + f" {reason}"
+                )
+            elif item.get("unknown"):
+                # not stated in the listing, so a smaller penalty was added
+                print(
+                    f"    {factor:<22}"
+                    + paint(f"? +{points}", "yellow")
+                )
+                print(paint(f"      {reason}", "yellow"))
+            else:
+                # confirmed problem
+                print(
+                    f"    {factor:<22}"
+                    + paint(f"! +{points}", "red")
+                )
+                print(f"      {reason}")
 
     # ------------------------------------------------------------------
     # Confidence

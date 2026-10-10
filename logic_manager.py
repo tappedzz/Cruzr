@@ -34,15 +34,24 @@ STRONG_MATCH_MIN = 91            # 91-100 Strong match (everything fits or one s
 PARTIAL_MATCH_MIN = 65           # 65-90 Partial match (one big miss), below 65 Weak match
 
 # Risk scoring
-ACCIDENT_RISK = 30
-NO_SERVICE_RECORD_RISK = 15
+ACCIDENT_RISK = 35
+NO_SERVICE_RECORD_RISK = 20
 HIGH_MILEAGE_RISK = 20
 HIGH_MILEAGE_KM_PER_YEAR = 20_000
 MULTIPLE_OWNERS_RISK = 10
 MULTIPLE_OWNERS_MIN = 3
-CAR_AGE_RISK_PER_YEAR = 2.5      # 4 years old -> 10, 10+ years old -> 25
-CAR_AGE_MAX_RISK = 25
+CAR_AGE_RISK_PER_YEAR = 1.5      # 4 years old -> 6, 10+ years old -> 15
+CAR_AGE_MAX_RISK = 15
 MAX_RISK = 100
+
+PARTIAL_SERVICE_RISK = 7
+MEDIUM_MILEAGE_KM_PER_YEAR = 15_000
+MEDIUM_MILEAGE_RISK = 8
+
+UNKNOWN_SERVICE_RISK = NO_SERVICE_RECORD_RISK / 2
+UNKNOWN_MILEAGE_RISK = HIGH_MILEAGE_RISK / 2
+UNKNOWN_OWNERS_RISK = MULTIPLE_OWNERS_RISK / 2
+UNKNOWN_CAR_AGE_RISK = CAR_AGE_MAX_RISK / 2
 
 LOW_RISK_MAX = 29                # 0-29 Low, 30-59 Medium, 60-100 High
 MEDIUM_RISK_MAX = 59
@@ -499,8 +508,6 @@ def match_preferences(record, user_input):
 # ---------------------------------------------------------------------------
 
 def km_per_year(record, today=None):
-    """Average km driven per year. Cars under a year old count as 1 year,
-    so a nearly new car with a few thousand km is not flagged."""
     mileage = record.get("mileage_km")
     age = listing_age_years(record, today)
     if mileage is None or age is None:
@@ -508,11 +515,10 @@ def km_per_year(record, today=None):
     return mileage / max(age, 1)
 
 
-def _risk_item(factor, points, reason):
-    """One risk_breakdown entry. Points are added to the reason when > 0."""
+def _risk_item(factor, points, reason, unknown=False):
     if points > 0:
         reason = f"{reason} (+{points})"
-    return {"factor": factor, "points": points, "reason": reason}
+    return {"factor": factor, "points": points, "reason": reason, "unknown": unknown}
 
 
 # ---------------------------------------------------------------------------
@@ -526,39 +532,50 @@ def risk_accident(record, today=None):
 
 
 def risk_service_records(record, today=None):
-    if record.get("service_records") == "none":
+    records = record.get("service_records")
+    if records == "none":
         return _risk_item("Service records", NO_SERVICE_RECORD_RISK, "No servicing records")
-    return _risk_item("Service records", 0, "No risk added from service records")
+    if records == "partial":
+        return _risk_item("Service records", PARTIAL_SERVICE_RISK, "Only partial servicing records")
+    if records is None:
+        return _risk_item("Service records", UNKNOWN_SERVICE_RISK,
+                          "Service records not stated", unknown=True)
+    return _risk_item("Service records", 0, "Full servicing records")
 
 
 def risk_mileage(record, today=None):
     yearly_km = km_per_year(record, today)
     if yearly_km is None:
-        return _risk_item("Mileage", 0, "Mileage/year could not be verified")
+        reason = ("Mileage not stated" if record.get("mileage_km") is None
+                  else "Km per year could not be worked out")
+        return _risk_item("Mileage", UNKNOWN_MILEAGE_RISK, reason, unknown=True)
     if yearly_km > HIGH_MILEAGE_KM_PER_YEAR:
         return _risk_item("Mileage", HIGH_MILEAGE_RISK,
                           f"Very high mileage, about {yearly_km:,.0f} km per year")
+    if yearly_km > MEDIUM_MILEAGE_KM_PER_YEAR:
+        return _risk_item("Mileage", MEDIUM_MILEAGE_RISK,
+                          f"Above-average mileage, about {yearly_km:,.0f} km per year")
     return _risk_item("Mileage", 0, f"About {yearly_km:,.0f} km/year")
 
 
 def risk_owners(record, today=None):
     owners = listing_owners(record)
     if owners is None:
-        return _risk_item("Previous owners", 0, "Owner count unknown")
+        return _risk_item("Previous owners", UNKNOWN_OWNERS_RISK,
+                          "Owner count not stated", unknown=True)
     if owners >= MULTIPLE_OWNERS_MIN:
         return _risk_item("Previous owners", MULTIPLE_OWNERS_RISK, f"{owners} previous owners")
     return _risk_item("Previous owners", 0, f"{owners} previous owner(s)")
 
 
 def risk_car_age(record, today=None):
-    """CAR_AGE_RISK_PER_YEAR per full year since registration,
-    capped at CAR_AGE_MAX_RISK."""
     age = listing_age_years(record, today)
     if age is None:
-        return _risk_item("Car age", 0, "Car age unknown")
+        return _risk_item("Car age", UNKNOWN_CAR_AGE_RISK,
+                          "Registration date not stated", unknown=True)
     full_years = int(age)
     points = min(full_years * CAR_AGE_RISK_PER_YEAR, CAR_AGE_MAX_RISK)
-    if points == int(points):   # show 10 instead of 10.0
+    if points == int(points):   # show 6 instead of 6.0
         points = int(points)
     if points == 0:
         return _risk_item("Car age", 0, "Under 1 year old")
@@ -632,7 +649,6 @@ def recommend_insurance(car, today=None):
             "premium_status": "quote_required",
         }
 
-    # Starting heuristics; adjust after evaluating sample listings.
     if price >= 80000:
         coverage = "comprehensive"
         reason = (
