@@ -117,53 +117,19 @@ def call_api(prompt):
             response = response['choices'][0]['message']['content']
             break
         except:
-            # TODO proper error handling
-            print("[Error] Trying again...")
             continue
+
+    if response is None:
+        raise ValueError(f"API call failed after {MAX_ATTEMPTS} attempts")
+    
     return response
 
 
 def parse_response(raw):
-    # The API should return its message content as text
-    if not isinstance(raw, str):
+    if not isinstance(raw, str) or not raw.strip():
         raise ValueError("AI response is empty or invalid")
 
-    # Remove whitespace around the response before examining its format
-    text = raw.strip()
-    if not text:
-        raise ValueError("AI response is empty or invalid")
-
-    # parse markdown code if have like ```json or ~~~json and remove them
-    lines = text.splitlines()
-    if len(lines) >= 3:
-        opening_fence = lines[0].strip()
-        closing_fence = lines[-1].strip()
-        if opening_fence.startswith(("```", "~~~")) and closing_fence.startswith(
-            opening_fence[:3]
-        ):
-            text = "\n".join(lines[1:-1]).strip()
-
-    try:
-        # check for valid JSON 
-        return json.loads(text)
-    except json.JSONDecodeError as direct_error:
-        # If extra text surrounds the JSON, try decoding from the first { or [.
-        decoder = json.JSONDecoder()
-        candidate_positions = [
-            position
-            for position in (text.find("{"), text.find("["))
-            if position >= 0
-        ]
-        if candidate_positions:
-            try:
-                # if theres brackets, try to decode from the first bracket found
-                data, _ = decoder.raw_decode(text[min(candidate_positions):])
-            except json.JSONDecodeError as error:
-                raise ValueError("AI response does not contain valid JSON") from error
-            return data
-
-        # No JSON opening token was found in the response.
-        raise ValueError("AI response does not contain valid JSON") from direct_error
+    return json.loads(raw)
 
 
 
@@ -223,10 +189,7 @@ def validate_response(data):
 
 def enrich(user_input, listings):
     prompt = build_prompt(user_input, listings)
-
     response = call_api(prompt)
-
     response = parse_response(response)
     response = validate_response(response)
-
     return response
