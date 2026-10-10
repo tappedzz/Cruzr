@@ -417,7 +417,7 @@ def display_recommendation_details(result):
         flag = item["flag"]
 
         if unknown:
-            status = paint("? Unknown", "yellow")
+            status = paint(f"? Unknown  -{item['unknown_penalty']}", "yellow")
             print(f"    {factor:<18}{status}")
         elif penalty > 0:
             print(

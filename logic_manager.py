@@ -30,6 +30,9 @@ FUEL_TYPE_PENALTY = 5
 BRAND_PENALTY = 5
 SEATS_PENALTY = 20
 
+UNKNOWN_PENALTY = 3           
+UNKNOWN_PENALTY_MAX = 15
+
 STRONG_MATCH_MIN = 91            # 91-100 Strong match (everything fits or one small miss)
 PARTIAL_MATCH_MIN = 65           # 65-90 Partial match (one big miss), below 65 Weak match
 
@@ -487,7 +490,11 @@ def match_preferences(record, user_input):
             "penalty": penalty,
             "flag": flag,
             "unknown": unknown,
+            "unknown_penalty": UNKNOWN_PENALTY if unknown else 0,
         })
+
+    unknown_penalty = min(len(unknown_fields) * UNKNOWN_PENALTY, UNKNOWN_PENALTY_MAX)
+    total_penalty += unknown_penalty
 
     match_score = round(max(100.0 - total_penalty, 0.0), 1)
 

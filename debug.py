@@ -1,4 +1,4 @@
-DEBUG = True
+DEBUG = False
 
 USER_INPUT = {
     "new_or_load": "B",
