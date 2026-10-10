@@ -51,7 +51,7 @@ def main():
         if choice != "restart":
             break
 
-    print("\n" + io.paint("Thank You for Cruizing with us! Goodbye!", "yellow"))
+    print("\n" + io.paint("Thank You for Cruzing with us! Goodbye!", "yellow"))
 
 if __name__ == "__main__":
     try:
@@ -60,7 +60,7 @@ if __name__ == "__main__":
         print(
             "\n"
             + io.paint(
-                "Thank You for Cruizing with us! Goodbye!",
+                "Thank You for Cruzing with us! Goodbye!",
                 "yellow"
             )
         )
