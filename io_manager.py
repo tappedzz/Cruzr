@@ -502,12 +502,12 @@ def display_recommendation_details(result):
         if item["verified"]:
             print(
                 f"    {field:<22}"
-                + paint(f"✓ +{weight}", "green")
+                + paint("✓ Verified", "green")
             )
         else:
             print(
                 f"    {field:<22}"
-                + paint(f"? +0", "yellow")
+                + paint(f"? Missing  -{weight}", "yellow")
             )
 
     # ------------------------------------------------------------------

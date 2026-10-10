@@ -2,7 +2,7 @@ import os
 from dotenv import load_dotenv
 import requests
 import json
-from schemas import AI_RESPONSE_SCHEMA, CAR_TYPES, OTHER_ISSUE_TYPES
+from schemas import AI_RESPONSE_SCHEMA, CAR_TYPES
 import logic_manager as logic
 
 load_dotenv()
@@ -56,8 +56,6 @@ ASSESSMENT_INSTRUCTIONS = (
     "servicing, 'none' only if explicitly stated, else null.\n"
     "- num_owners / seats: number if stated, else null.\n"
     "- car_type: one of " + ", ".join(CAR_TYPES) + ", else null.\n"
-    "- other_issues: any of " + ", ".join(OTHER_ISSUE_TYPES) +
-    " mentioned, else empty list.\n"
     "Use null when unstated; never guess or downplay problems.\n\n"
 )
 
@@ -219,14 +217,6 @@ def validate_response(data):
         if item["seats"] is not None \
                 and not (isinstance(item["seats"], int) and not isinstance(item["seats"], bool)):
             raise ValueError(f"Recommendation {index} field 'seats' must be an integer or null")
-
-        other_issues = item["other_issues"]
-        if not isinstance(other_issues, list) \
-                or any(not isinstance(issue, str) for issue in other_issues):
-            raise ValueError(f"Recommendation {index} field 'other_issues' must be a list of strings")
-        unknown_issues = [issue for issue in other_issues if issue not in OTHER_ISSUE_TYPES]
-        if unknown_issues:
-            raise ValueError(f"Recommendation {index} has unknown other_issues: {unknown_issues}")
 
     return data
 

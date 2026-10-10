@@ -191,21 +191,6 @@ PLATFORM_FIELD_MAP = {
     },
 }
 
-# Issues the AI may report under "other_issues". The AI only names the issue;
-# the risk points for each one live in logic_manager.
-OTHER_ISSUE_TYPES = [
-    "flood_damage",         # Flood damage
-    "engine_gearbox",       # Engine / gearbox problem
-    "warning_lights",       # Warning lights on
-    "overheating",          # Overheating / cooling issues
-    "rust_body_damage",     # Rust or body damage
-    "ageing_battery",       # Ageing hybrid/EV battery
-    "ex_phv_taxi",          # Ex-private hire / taxi
-    "heavy_modifications",  # Heavy modifications
-    "tyres",                # Tyres need changing
-    "aircon",               # Aircon not cold
-]
-
 CAR_TYPES = [value.lower() for value in USER_INPUT_SCHEMA["car_type"]["choices"].values()]
 
 # Facts the AI extracts about each recommended listing for logic_manager's
@@ -220,9 +205,6 @@ ASSESSMENT_FIELDS = {
     "car_type":         {"type": ["string", "null"],
                          "enum": CAR_TYPES + [None]},
     "seats":            {"type": ["integer", "null"]},  # expect 2-9
-    "other_issues":     {"type": "array",
-                         "items": {"type": "string",
-                                   "enum": OTHER_ISSUE_TYPES}},
 }
 
 # We use the hash(url) as unique key to retrieve the listing
@@ -243,8 +225,7 @@ AI_RESPONSE_SCHEMA = {
                 },
                 "required": ["platform", "id", "reason",
                              "accident_history", "service_records",
-                             "num_owners", "car_type", "seats",
-                             "other_issues"],
+                             "num_owners", "car_type", "seats"],
                 "additionalProperties": False,
             },
         },

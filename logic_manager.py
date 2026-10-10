@@ -11,7 +11,7 @@ import schemas
 
 # User preference matching: score starts at 100, penalties are subtracted
 BUDGET_FILTER_TOLERANCE_PCT = 25 # pre-API: drop listings more than this % over budget
-BUDGET_TOLERANCE_PCT = 10        # more than 10% over budget -> reject
+BUDGET_LABEL_TOLERANCE_PCT = 10  # more than 10% over budget -> "Well above budget"
 BUDGET_PENALTY_PER_PCT = 2.5     # 5% over -> 12.5, 10% over -> 25
 BUDGET_MAX_PENALTY = 25
 
@@ -132,7 +132,10 @@ def preferred_car_types(user_input):
     return types or None
 
 def preferred_max_mileage(user_input):
-    return user_input.get("max_mileage") or None   # 0 or missing -> no limit
+    value = user_input.get("max_mileage")
+    if not value:      # None, 0, "", 0.0
+        return None
+    return value
 
 def preferred_brand(user_input):
     brand = user_input.get("brand")
@@ -206,20 +209,10 @@ def listing_brand(record):
     return make.lower() if isinstance(make, str) else None
 
 
-# ---------------------------------------------------------------------------
-# Hard constraints: mismatches that make a car useless to the user.
-# Each check returns a reject reason, or None if the listing passes or the
-# data needed is missing (missing data is never a reason to reject).
-# ---------------------------------------------------------------------------
-
 def percent_over(value, limit):
     if not limit:
         return 0
     return max((value - limit) / limit * 100, 0)
-
-def check_hard_constraints(record, user_input):
-    """No hard rejects for now. Budget is a graded range."""
-    return []
 
 
 # ---------------------------------------------------------------------------
@@ -267,7 +260,7 @@ def penalty_budget(record, user_input):
     if over == 0:
         return NO_PENALTY
     penalty = min(over * BUDGET_PENALTY_PER_PCT, BUDGET_MAX_PENALTY)
-    label = "Above budget" if over <= BUDGET_TOLERANCE_PCT else "Well above budget"
+    label = "Above budget" if over <= BUDGET_LABEL_TOLERANCE_PCT else "Well above budget"
     return (penalty, f"{label} by {over:.1f}% (S${price - budget:,.0f})", None)
 
 def penalty_coe(record, user_input):
@@ -385,16 +378,17 @@ def match_band(match_score, unverified=0):
     return "Weak match"
 
 def calculate_confidence(record):
-    """Return (confidence_score, breakdown)."""
-    total = 0
+    """Return (confidence_score, breakdown). Starts at 100, subtracts
+    each field's weight when that field is missing."""
+    total = 100
     breakdown = []
 
     for field, weight in CONFIDENCE_WEIGHTS.items():
         value = listing_owners(record) if field == "owners" else record.get(field)
         verified = value is not None
 
-        if verified:
-            total += weight
+        if not verified:
+            total -= weight
 
         breakdown.append({
             "field": field,
@@ -402,7 +396,7 @@ def calculate_confidence(record):
             "verified": verified,
         })
 
-    return total, breakdown
+    return max(total, 0), breakdown
 
 def confidence_band(confidence):
     if confidence >= CONFIDENCE_HIGH_MIN:
@@ -429,32 +423,38 @@ def rank_score(match_score, risk_score, confidence):
 
     return final_score, breakdown
 
+def score(record, user_input=None, today=None):
+    """Numeric score for one AI-enriched record, used for ranking."""
+    if user_input is None:
+        user_input = {}
+    match = match_preferences(record, user_input)
+    risk_score, _, _ = calculate_risk(record, today)
+    confidence, _ = calculate_confidence(record)
+    final, _ = rank_score(match["match_score"], risk_score, confidence)
+    return final
+
 FLAG_TAGS = {
     "Transmission": "Transmission mismatch", "Fuel type": "Fuel type mismatch",
     "Car type": "Car type mismatch", "Brand": "Brand mismatch",
     "COE": "Short COE", "Only": "Too few seats",
+    "Above budget": "Above budget", "Well above budget": "Well above budget",
+    "Mileage": "Mileage above your maximum",
+    "Registered": "Below minimum manufacturing year",
 }
 
 def build_warnings(record, user_input, match, risk_reasons, confidence):
     warnings = []
-    over = percent_over(record.get("price") or 0, user_input.get("budget") or 0)
-    if over > BUDGET_TOLERANCE_PCT:
-        warnings.append("Well above budget")
-    elif over > 0:
-        warnings.append("Above budget")
-    max_km = preferred_max_mileage(user_input)
-    if max_km and percent_over(record.get("mileage_km") or 0, max_km) > 0:
-        warnings.append("Mileage above your maximum")
-    min_year, reg_year = preferred_min_year(user_input), listing_reg_year(record)
-    if min_year and reg_year and reg_year < min_year:
-        warnings.append("Below minimum manufacturing year")
+
     for flag in match["match_flags"]:
         for prefix, tag in FLAG_TAGS.items():
             if flag.startswith(prefix):
                 warnings.append(tag)
+
     warnings.extend(risk_reasons)
+
     if confidence < CONFIDENCE_MEDIUM_MIN:
         warnings.append("Low confidence: key data missing")
+
     return warnings
 
 def merge_assessment(listing, assessment):
@@ -489,16 +489,12 @@ def match_preferences(record, user_input):
             "unknown": unknown,
         })
 
-    reject_reasons = check_hard_constraints(record, user_input)
     match_score = round(max(100.0 - total_penalty, 0.0), 1)
 
     return {
-        "rejected": len(reject_reasons) > 0,
-        "reject_reasons": reject_reasons,
         "match_score": match_score,
-        "match_band": match_band(match_score),
+        "match_band": match_band(match_score, len(unknown_fields)),
         "match_flags": flags,
-        "unknown_fields": unknown_fields,
         "match_breakdown": breakdown,
     }
 
@@ -606,31 +602,12 @@ def classify_risk(risk_score):
 # Insurance Recommendation Logic
 # ---------------------------------------------------------------------------
 
-def recommend_insurance(car, today=None):
+def recommend_insurance(car):
     """
     Recommend motor insurance coverage based on car listing details.
     """
-    if today is None:
-        today = datetime.today().date()
-
     price = car.get("price")
     coe_left = car.get("coe_left_months")
-    reg_date = car.get("reg_date")
-
-    age_years = None
-
-    if reg_date:
-        for fmt in ("%d %b %Y", "%b %Y", "%Y-%m"):
-            try:
-                registered = datetime.strptime(reg_date, fmt).date()
-                age_years = (
-                    today.year - registered.year
-                    - ((today.month, today.day)
-                       < (registered.month, registered.day))
-                )
-                break
-            except ValueError:
-                continue
 
     # Missing information: avoid making a strong recommendation.
     if price is None or coe_left is None:
@@ -697,11 +674,12 @@ def recommend_insurance(car, today=None):
 # Pipeline functions called by main.py
 # ---------------------------------------------------------------------------
 
-def route(evaluation):
-    """Outcome path for an evaluated listing: 'Rejected' or its match band."""
-    if evaluation["rejected"]:
-        return "Rejected"
-    return evaluation["match_band"]
+def route(record, user_input=None, today=None):
+    """Assign an AI-enriched record to an outcome path."""
+    if user_input is None:
+        user_input = {}
+    match = match_preferences(record, user_input)
+    return match["match_band"]   # "Strong match" / "Partial match" / "Weak match"
 
 def evaluate(record, user_input, today=None):
     match = match_preferences(record, user_input)
@@ -749,7 +727,7 @@ def evaluate(record, user_input, today=None):
         "rank_score": rank,
         "rank_breakdown": rank_breakdown,
     }
-    evaluation["route"] = route(evaluation)
+    evaluation["route"] = route(record, user_input, today)
     return evaluation
 
 
@@ -771,19 +749,14 @@ def evaluate_recommendations(ai_response, listings, user_input, today=None):
             today
         )
         
-        evaluation["insurance"] = recommend_insurance(
-            enriched_listing,
-            today=today,
-        )
+        evaluation["insurance"] = recommend_insurance(enriched_listing)
 
         evaluation["listing"] = dict(enriched_listing)
         evaluation["ai_reason"] = item["reason"]
 
         results.append(evaluation)
 
-    results.sort(
-        key=lambda e: (e["rejected"], -e["rank_score"])
-    )
+    results.sort(key=lambda e: -e["rank_score"])
 
     for rank, result in enumerate(results, 1):
         result["rank"] = rank
