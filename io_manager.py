@@ -12,6 +12,11 @@ USE_COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
 if USE_COLOR and os.name == "nt":
     os.system("")  # turns on ANSI colours in older Windows consoles
 
+#refer to validate_input on how to use
+def hyperlink(url, text):
+        return f"    \033]8;;{url}\033\\{text}\033]8;;\033\\"
+
+
 #conidence score mapping
 CONFIDENCE_LABELS ={
     "accident_history": "Accident history",
@@ -78,11 +83,18 @@ def print_banner():
     print("  " + paint("AI-powered used car recommendations", "bold"))
     print("  " + paint("Answer a few questions and we'll shortlist the best listings for you.", "dim"))
 
-def print_section_header(title):
+def print_section_header(title, color="cyan"):
     """Print a styled section header matching the recommendation display."""
-    print("\n" + paint("=" * WIDTH, "cyan"))
-    print(paint(f"  {title}", "bold", "cyan"))
-    print(paint("=" * WIDTH, "cyan"))
+    label = f" {title} "
+    linelength = WIDTH * 9//10
+    print()
+    print(
+        "  " + paint("━━", color)
+        + paint(label, "bold", color)
+        + paint("━" * max(0, linelength - 4 - len(label)), color)    )
+    # print("\n" + paint("=" * WIDTH, "cyan"))
+    # print(paint(f"  {title}", "bold", "cyan"))
+    # print(paint("=" * WIDTH, "cyan"))
 
 
 def print_question_header(question_num, total_questions):
@@ -340,7 +352,7 @@ def display_recommendation_details(result):
 
     listing = result.get("listing", {})
 
-    print("\n" + paint("=" * WIDTH, "cyan"))
+    print("\n" + paint("━" * WIDTH, "cyan"))
     print(
         paint(
             f"  RECOMMENDATION #{result['rank']}",
@@ -348,10 +360,10 @@ def display_recommendation_details(result):
             "cyan"
         )
     )
-    print(paint("=" * WIDTH, "cyan"))
+    print(paint("━" * WIDTH, "cyan"))
 
     print()
-    print(paint(result["title"], "bold"))
+    print(f"    {paint(result['title'], 'bold')}")
 
     price = (
         f"S${result['price']:,.0f}"
@@ -362,7 +374,7 @@ def display_recommendation_details(result):
     print(f"    {paint(result['platform'], 'cyan')}  |  {paint(price, 'bold')}")
 
     if result.get("url"):
-        print(f"    {paint(result['url'], 'dim')}")
+        print(hyperlink(result['url'], "Click here to view "+ paint(f"{result['title']}", "bold") + " on " + paint(f"{result['platform']}!", "bold")))
 
     # ------------------------------------------------------------------
     # Listing information
