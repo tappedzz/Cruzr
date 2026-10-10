@@ -213,96 +213,119 @@ def test_listing_brand():
 
 
 # ---------------------------------------------------------------------------
-# 3. Soft penalties
+# 3. Soft penalties — each returns (penalty, flag, unknown, wanted)
 # ---------------------------------------------------------------------------
 
 def test_penalty_budget():
     ui = {"budget": 100000.0}
-    # under budget -> no penalty
-    assert logic.penalty_budget({"price": 90000.0}, ui) == logic.NO_PENALTY
+    # under budget -> no penalty, wanted=True
+    assert logic.penalty_budget({"price": 90000.0}, ui) == (0, None, None, True)
     # 5% over -> 12.5
-    p, flag, unknown = logic.penalty_budget({"price": 105000.0}, ui)
+    p, flag, unknown, wanted = logic.penalty_budget({"price": 105000.0}, ui)
     assert p == 12.5, p
     assert "Above budget" in flag
+    assert wanted is True
     # 50% over -> capped at 25
-    p, flag, _ = logic.penalty_budget({"price": 150000.0}, ui)
+    p, flag, _, _ = logic.penalty_budget({"price": 150000.0}, ui)
     assert p == 25.0, p
     assert "Well above budget" in flag
     # missing price -> unknown, no penalty
-    assert logic.penalty_budget({"price": None}, ui) == (0, None, "price")
+    assert logic.penalty_budget({"price": None}, ui) == (0, None, "price", True)
+    # no budget set -> NO_PENALTY
+    assert logic.penalty_budget({"price": 90000.0}, {}) == logic.NO_PENALTY
 
 
 def test_penalty_coe():
     ui = {"coe": "High remaining COE (7+ years remaining)"}
     # 6 years left, need 7 -> 1 year short -> 4 points
-    p, flag, _ = logic.penalty_coe({"coe_left_months": 72}, ui)
+    p, flag, _, wanted = logic.penalty_coe({"coe_left_months": 72}, ui)
     assert p == 4, p
+    assert wanted is True
     # plenty of COE -> no penalty
-    assert logic.penalty_coe({"coe_left_months": 120}, ui) == logic.NO_PENALTY
+    assert logic.penalty_coe({"coe_left_months": 120}, ui) == (0, None, None, True)
     # missing COE -> unknown
-    assert logic.penalty_coe({"coe_left_months": None}, ui) == (0, None, "COE left")
+    assert logic.penalty_coe({"coe_left_months": None}, ui) == (0, None, "COE left", True)
 
 
 def test_penalty_mileage():
     ui = {"max_mileage": 80000}
     # 10% over -> 5 points
-    p, flag, _ = logic.penalty_mileage({"mileage_km": 88000}, ui)
+    p, flag, _, wanted = logic.penalty_mileage({"mileage_km": 88000}, ui)
     assert p == 5, p
+    assert wanted is True
     # under max -> no penalty
-    assert logic.penalty_mileage({"mileage_km": 60000}, ui) == logic.NO_PENALTY
+    assert logic.penalty_mileage({"mileage_km": 60000}, ui) == (0, None, None, True)
     # missing -> unknown
-    assert logic.penalty_mileage({"mileage_km": None}, ui) == (0, None, "mileage")
+    assert logic.penalty_mileage({"mileage_km": None}, ui) == (0, None, "mileage", True)
 
 
 def test_penalty_year():
     ui = {"manufacturing_year": "Recent models only (2022 and newer)"}
     # 2020, need 2022 -> 2 years older -> 6 points
-    p, flag, _ = logic.penalty_year({"reg_date": "01 Jun 2020"}, ui)
+    p, flag, _, wanted = logic.penalty_year({"reg_date": "01 Jun 2020"}, ui)
     assert p == 6, p
+    assert wanted is True
     # 2023 -> no penalty
-    assert logic.penalty_year({"reg_date": "01 Jun 2023"}, ui) == logic.NO_PENALTY
+    assert logic.penalty_year({"reg_date": "01 Jun 2023"}, ui) == (0, None, None, True)
     # missing reg_date -> unknown
-    assert logic.penalty_year({"reg_date": None}, ui) == (0, None, "registration year")
+    assert logic.penalty_year({"reg_date": None}, ui) == (0, None, "registration year", True)
 
 
 def test_penalty_transmission():
     ui = {"transmission": "Automatic transmission"}
-    assert logic.penalty_transmission({"transmission": "Automatic"}, ui) == logic.NO_PENALTY
-    p, _, _ = logic.penalty_transmission({"transmission": "Manual"}, ui)
+    assert logic.penalty_transmission({"transmission": "Automatic"}, ui) == (0, None, None, True)
+    p, _, _, _ = logic.penalty_transmission({"transmission": "Manual"}, ui)
     assert p == logic.TRANSMISSION_PENALTY
 
 
 def test_penalty_car_type():
     ui = {"car_type": ["mpv"]}
-    assert logic.penalty_car_type({"car_type": "MPV"}, ui) == logic.NO_PENALTY
-    assert logic.penalty_car_type({"car_type": "Luxury MPV"}, ui) == logic.NO_PENALTY
-    p, _, _ = logic.penalty_car_type({"car_type": "Sedan"}, ui)
+    assert logic.penalty_car_type({"car_type": "MPV"}, ui) == (0, None, None, True)
+    assert logic.penalty_car_type({"car_type": "Luxury MPV"}, ui) == (0, None, None, True)
+    p, _, _, _ = logic.penalty_car_type({"car_type": "Sedan"}, ui)
     assert p == logic.CAR_TYPE_PENALTY
 
 
 def test_penalty_fuel_type():
     ui = {"fuel_type": "Petrol"}
-    assert logic.penalty_fuel_type({"fuel_type": "Petrol"}, ui) == logic.NO_PENALTY
+    assert logic.penalty_fuel_type({"fuel_type": "Petrol"}, ui) == (0, None, None, True)
     # hybrid counts as a mismatch against petrol
-    p, _, _ = logic.penalty_fuel_type({"fuel_type": "petrol-electric"}, ui)
+    p, _, _, _ = logic.penalty_fuel_type({"fuel_type": "petrol-electric"}, ui)
     assert p == logic.FUEL_TYPE_PENALTY, p
-    p, _, _ = logic.penalty_fuel_type({"fuel_type": "Diesel"}, ui)
+    p, _, _, _ = logic.penalty_fuel_type({"fuel_type": "Diesel"}, ui)
     assert p == logic.FUEL_TYPE_PENALTY
 
 
 def test_penalty_brand():
     ui = {"brand": "toyota"}
-    assert logic.penalty_brand({"make": "Toyota", "model": "Sienta"}, ui) == logic.NO_PENALTY
-    p, _, _ = logic.penalty_brand({"make": "Honda", "model": "Fit"}, ui)
+    assert logic.penalty_brand({"make": "Toyota", "model": "Sienta"}, ui) == (0, None, None, True)
+    p, _, _, _ = logic.penalty_brand({"make": "Honda", "model": "Fit"}, ui)
     assert p == logic.BRAND_PENALTY
 
 
 def test_penalty_seats():
     ui = {"seater": "Mid-size (7-seater)"}
-    assert logic.penalty_seats({"seats": 7}, ui) == logic.NO_PENALTY
-    assert logic.penalty_seats({"seats": 8}, ui) == logic.NO_PENALTY
-    p, _, _ = logic.penalty_seats({"seats": 5}, ui)
+    assert logic.penalty_seats({"seats": 7}, ui) == (0, None, None, True)
+    assert logic.penalty_seats({"seats": 8}, ui) == (0, None, None, True)
+    p, _, _, _ = logic.penalty_seats({"seats": 5}, ui)
     assert p == logic.SEATS_PENALTY
+    # missing seats -> unknown, wanted=True
+    assert logic.penalty_seats({"seats": None}, ui) == (0, None, "seats", True)
+    # no preference -> NO_PENALTY, wanted=False
+    assert logic.penalty_seats({"seats": None}, {"seater": "No preference"}) == logic.NO_PENALTY
+
+
+def test_penalty_wanted_false_when_no_preference():
+    """When the user has no preference, wanted should be False."""
+    assert logic.penalty_budget({"price": 100}, {}) == logic.NO_PENALTY
+    assert logic.penalty_seats({"seats": 5}, {"seater": "No preference"}) == logic.NO_PENALTY
+    assert logic.penalty_brand({"make": "Toyota"}, {"brand": ""}) == logic.NO_PENALTY
+
+
+def test_penalty_wanted_true_when_user_specified():
+    """When the user specified a preference, wanted should be True."""
+    assert logic.penalty_seats({"seats": 7}, {"seater": "Mid-size (7-seater)"})[3] is True
+    assert logic.penalty_budget({"price": 90000}, {"budget": 100000})[3] is True
 
 
 # ---------------------------------------------------------------------------
@@ -311,7 +334,6 @@ def test_penalty_seats():
 
 def test_match_preferences_full():
     result = logic.match_preferences(full_record(), sample_user_input())
-    # Some penalties will apply (COE 6yr vs 7yr required, 2021 vs 2022, etc.)
     assert 0 <= result["match_score"] <= 100
     assert result["match_band"] in ("Strong match", "Partial match", "Weak match")
     assert isinstance(result["match_flags"], list)
@@ -327,9 +349,15 @@ def test_match_preferences_no_prefs():
 
 def test_match_preferences_all_missing():
     result = logic.match_preferences(bare_record(), sample_user_input())
-    # missing fields should NOT be penalised — only mismatches are
-    # so most penalties are 0, score stays high
+    # missing fields now cost a small unknown penalty, but score stays above 0
     assert result["match_score"] > 0
+
+
+def test_match_preferences_breakdown_has_wanted():
+    result = logic.match_preferences(full_record(), sample_user_input())
+    for item in result["match_breakdown"]:
+        assert "wanted" in item, item
+        assert "unknown_penalty" in item, item
 
 
 # ---------------------------------------------------------------------------
@@ -596,9 +624,12 @@ def main():
         test_penalty_budget, test_penalty_coe, test_penalty_mileage,
         test_penalty_year, test_penalty_transmission, test_penalty_car_type,
         test_penalty_fuel_type, test_penalty_brand, test_penalty_seats,
+        test_penalty_wanted_false_when_no_preference,
+        test_penalty_wanted_true_when_user_specified,
         # match
         test_match_preferences_full, test_match_preferences_no_prefs,
         test_match_preferences_all_missing,
+        test_match_preferences_breakdown_has_wanted,
         # risk
         test_risk_accident, test_risk_service_records, test_risk_mileage,
         test_risk_owners, test_risk_car_age,

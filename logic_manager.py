@@ -225,7 +225,7 @@ def percent_over(value, limit):
 #   listing does not match           -> (points, "<why>", None)
 # ---------------------------------------------------------------------------
 
-NO_PENALTY = (0, None, None)
+NO_PENALTY = (0, None, None, False)   # (penalty, flag, unknown, wanted)
 
 
 def fuel_category(fuel_type):
@@ -258,13 +258,13 @@ def penalty_budget(record, user_input):
     if not budget:
         return NO_PENALTY
     if price is None:
-        return (0, None, "price")
+        return (0, None, "price", True)
     over = percent_over(price, budget)
     if over == 0:
-        return NO_PENALTY
+        return (0, None, None, True)
     penalty = min(over * BUDGET_PENALTY_PER_PCT, BUDGET_MAX_PENALTY)
     label = "Above budget" if over <= BUDGET_LABEL_TOLERANCE_PCT else "Well above budget"
-    return (penalty, f"{label} by {over:.1f}% (S${price - budget:,.0f})", None)
+    return (penalty, f"{label} by {over:.1f}% (S${price - budget:,.0f})", None, True)
 
 def penalty_coe(record, user_input):
     min_years = preferred_min_coe_years(user_input)
@@ -272,12 +272,12 @@ def penalty_coe(record, user_input):
         return NO_PENALTY
     coe_years = listing_coe_years(record)
     if coe_years is None:
-        return (0, None, "COE left")
+        return (0, None, "COE left", True)
     short = min_years - coe_years
     if short <= 0:
-        return NO_PENALTY
+        return (0, None, None, True)
     penalty = min(short * COE_PENALTY_PER_YEAR, COE_MAX_PENALTY)
-    return (penalty, f"COE {short:.1f} years short of your {min_years}-year minimum", None)
+    return (penalty, f"COE {short:.1f} years short of your {min_years}-year minimum", None, True)
 
 def penalty_mileage(record, user_input):
     max_mileage = preferred_max_mileage(user_input)
@@ -285,12 +285,12 @@ def penalty_mileage(record, user_input):
         return NO_PENALTY
     mileage = record.get("mileage_km")
     if mileage is None:
-        return (0, None, "mileage")
+        return (0, None, "mileage", True)
     over = percent_over(mileage, max_mileage)
     if over == 0:
-        return NO_PENALTY
+        return (0, None, None, True)
     penalty = min(over * MILEAGE_PENALTY_PER_PCT, MILEAGE_MAX_PENALTY)
-    return (penalty, f"Mileage {mileage:,.0f} km is {over:.0f}% above your {max_mileage:,.0f} km maximum", None)
+    return (penalty, f"Mileage {mileage:,.0f} km is {over:.0f}% above your {max_mileage:,.0f} km maximum", None, True)
 
 def penalty_year(record, user_input):
     min_year = preferred_min_year(user_input)
@@ -298,12 +298,12 @@ def penalty_year(record, user_input):
         return NO_PENALTY
     reg_year = listing_reg_year(record)
     if reg_year is None:
-        return (0, None, "registration year")
+        return (0, None, "registration year", True)
     years_older = min_year - reg_year
     if years_older <= 0:
-        return NO_PENALTY
+        return (0, None, None, True)
     penalty = min(years_older * YEAR_PENALTY_PER_YEAR, YEAR_MAX_PENALTY)
-    return (penalty, f"Registered {reg_year}, {years_older} years older than your {min_year} minimum", None)
+    return (penalty, f"Registered {reg_year}, {years_older} years older than your {min_year} minimum", None, True)
 
 def penalty_transmission(record, user_input):
     wanted = preferred_transmission(user_input)
@@ -311,10 +311,10 @@ def penalty_transmission(record, user_input):
         return NO_PENALTY
     transmission = listing_transmission(record)
     if transmission is None:
-        return (0, None, "transmission")
+        return (0, None, "transmission", True)
     if transmission != wanted:
-        return (TRANSMISSION_PENALTY, f"Transmission is {transmission}, you prefer {wanted}", None)
-    return NO_PENALTY
+        return (TRANSMISSION_PENALTY, f"Transmission is {transmission}, you prefer {wanted}", None, True)
+    return (0, None, None, True)
 
 def _squash(text):
     return text.lower().replace(" ", "").replace("-", "")
@@ -325,12 +325,11 @@ def penalty_car_type(record, user_input):
         return NO_PENALTY
     car_type = record.get("car_type")
     if not isinstance(car_type, str):
-        return (0, None, "car type")
+        return (0, None, "car type", True)
     car_type = car_type.lower()
-    # 'in' so that sgcarmart types like 'Luxury Sedan' still match 'sedan'
     if not any(_squash(w) in _squash(car_type) for w in wanted):
-        return (CAR_TYPE_PENALTY, f"Car type is {car_type}, you want {', '.join(wanted)}", None)
-    return NO_PENALTY
+        return (CAR_TYPE_PENALTY, f"Car type is {car_type}, you want {', '.join(wanted)}", None, True)
+    return (0, None, None, True)
 
 def penalty_fuel_type(record, user_input):
     wanted = fuel_category(preferred_fuel_type(user_input))
@@ -338,10 +337,10 @@ def penalty_fuel_type(record, user_input):
         return NO_PENALTY
     fuel_type = fuel_category(listing_fuel_type(record))
     if fuel_type is None:
-        return (0, None, "fuel type")
+        return (0, None, "fuel type", True)
     if fuel_type != wanted:
-        return (FUEL_TYPE_PENALTY, f"Fuel type is {fuel_type}, you prefer {wanted}", None)
-    return NO_PENALTY
+        return (FUEL_TYPE_PENALTY, f"Fuel type is {fuel_type}, you prefer {wanted}", None, True)
+    return (0, None, None, True)
 
 def penalty_brand(record, user_input):
     wanted = preferred_brand(user_input)
@@ -349,23 +348,22 @@ def penalty_brand(record, user_input):
         return NO_PENALTY
     brand = listing_brand(record)
     if brand is None:
-        return (0, None, "brand")
+        return (0, None, "brand", True)
     make_and_model = f"{brand} {record.get('model') or ''}".lower()
-    # matches 'toyota' and 'toyota sienta' for a Toyota Sienta
     if wanted not in make_and_model and brand not in wanted:
-        return (BRAND_PENALTY, f"Brand is {brand}, you prefer {wanted}", None)
-    return NO_PENALTY
+        return (BRAND_PENALTY, f"Brand is {brand}, you prefer {wanted}", None, True)
+    return (0, None, None, True)
 
 def penalty_seats(record, user_input):
     wanted = preferred_seats(user_input)
     if wanted is None:
-        return NO_PENALTY
+        return (0, None, None, False)    # user has no preference
     seats = record.get("seats")
     if seats is None:
-        return (0, None, "seats")
+        return (0, None, "seats", True)  # user wanted, listing missing
     if seats < wanted:
-        return (SEATS_PENALTY, f"Only {seats} seats, you need {wanted}", None)
-    return NO_PENALTY
+        return (SEATS_PENALTY, f"Only {seats} seats, you need {wanted}", None, True)
+    return (0, None, None, True)         # matched
 
 SOFT_CHECKS = [
     penalty_budget, penalty_coe, penalty_mileage, penalty_year,
@@ -475,7 +473,7 @@ def match_preferences(record, user_input):
     breakdown = []
 
     for check in SOFT_CHECKS:
-        penalty, flag, unknown = check(record, user_input)
+        penalty, flag, unknown, wanted = check(record, user_input)
 
         total_penalty += penalty
 
@@ -490,6 +488,7 @@ def match_preferences(record, user_input):
             "penalty": penalty,
             "flag": flag,
             "unknown": unknown,
+            "wanted": wanted,
             "unknown_penalty": UNKNOWN_PENALTY if unknown else 0,
         })
 

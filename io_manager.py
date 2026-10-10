@@ -426,6 +426,8 @@ def display_recommendation_details(result):
             )
             if flag:
                 print(f"      {flag}")
+        elif not item.get("wanted", True):
+            print(f"    {factor:<18}" + paint("— No preference", "dim"))
         else:
             print(
                 f"    {factor:<18}"
