@@ -2,6 +2,7 @@ import json
 import re
 import os
 import hashlib
+import random
 from datetime import datetime
 from schemas import PLATFORM_FIELD_MAP
 
@@ -45,6 +46,7 @@ def load_listings():
         carousell_listings = normalize_listings(carousell_listings, "carousell")
         sgcarmart_listings = normalize_listings(sgcarmart_listings, "sgcarmart")
         listings = carousell_listings + sgcarmart_listings
+        random.shuffle(listings)
         save(listings, AGGREGATED_LISTINGS)
 
     return listings

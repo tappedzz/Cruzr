@@ -8,7 +8,8 @@ import logic_manager as logic
 load_dotenv()
 API_KEY = os.getenv("OPENROUTER_API_KEY")
 MODEL = "dots-studio/dots-3-note-preview:free"
-MAX_ATTEMPTS = 5
+FALLBACK_MODEL = "deepseek/deepseek-v4.1-flash"
+MAX_ATTEMPTS = 3
 
 PROMPT_LISTING_FIELDS = [
     "id", "platform", "title", "make", "model", "car_type", "price",
@@ -86,41 +87,46 @@ def build_prompt(user_input, listings):
 
 def call_api(prompt):
     response = None
-    for _ in range(MAX_ATTEMPTS):
-        try:
-            response = requests.post(
-                url="https://openrouter.ai/api/v1/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {API_KEY}",
-                    "Content-Type": "application/json",
-                },
-                data=json.dumps({
-                    "model": MODEL,
-                    "messages": [
-                        {
-                            "role": "user",
-                            "content": prompt
-                        }
-                    ],
-                    "reasoning": {"enabled": False},
-                    "response_format": {
-                        "type": "json_schema",
-                        "json_schema": {
-                            "name": "car_recommendation",
-                            "strict": True,
-                            "schema": AI_RESPONSE_SCHEMA,
-                        },
+    for model in (MODEL, FALLBACK_MODEL):
+        for _ in range(MAX_ATTEMPTS):
+            try:
+                response = requests.post(
+                    url="https://openrouter.ai/api/v1/chat/completions",
+                    headers={
+                        "Authorization": f"Bearer {API_KEY}",
+                        "Content-Type": "application/json",
                     },
-                })
-            )
-            response = response.json()
-            response = response['choices'][0]['message']['content']
+                    data=json.dumps({
+                        "model": model,
+                        "messages": [
+                            {
+                                "role": "user",
+                                "content": prompt
+                            }
+                        ],
+                        "reasoning": {"enabled": False},
+                        "response_format": {
+                            "type": "json_schema",
+                            "json_schema": {
+                                "name": "car_recommendation",
+                                "strict": True,
+                                "schema": AI_RESPONSE_SCHEMA,
+                            },
+                        },
+                    })
+                )
+                response = response.json()
+                response = response['choices'][0]['message']['content']
+                break
+            except:
+                response = None # Error response, set to None
+                continue
+        if response:
             break
-        except:
-            continue
 
-    if response is None:
-        raise ValueError(f"API call failed after {MAX_ATTEMPTS} attempts")
+    if not response:
+        raise ValueError(f"API call failed for {MODEL} and {FALLBACK_MODEL} "
+                         f"after {MAX_ATTEMPTS} attempts each")
     
     return response
 
