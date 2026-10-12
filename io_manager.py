@@ -52,6 +52,13 @@ def bar(value, color, width=20):
     filled = round(width * max(0, min(value, 100)) / 100)
     return paint("█" * filled, color) + paint("░" * (width - filled), "dim")
 
+def importancecolor(weight):
+    if weight >=15:
+        return "High", "red"
+    if weight >=10:
+        return "Medium", "yellow"
+    else:
+        return "Low", "cyan"
 
 def warning_line(text):
     # risk reasons carry their points, e.g. "Accident history (+30)"
@@ -500,7 +507,6 @@ def display_recommendation_details(result):
 
     confidence = result["confidence"]
     color = CONFIDENCE_COLOR[result["confidence_band"]]
-    stars = round(confidence / 20)
 
     breakdown = result.get("confidence_breakdown", [])
     yes = [item for item in breakdown if item.get("verified")]
@@ -508,54 +514,29 @@ def display_recommendation_details(result):
 
     print()
     print(
-        "    " + paint("★" * stars, "bold", color)
-        + paint("☆" * (5 - stars), "dim")
-        + "    " + paint(f"{confidence} / 100", "bold", color)
-        + "    " + paint(f"{result['confidence_band']}", color)
+        f"    {'Score':<8}{bar(confidence, color)}   "
+        + paint(f"{confidence:>3.0f}", "bold", color)
+        + "   " + paint(result["confidence_band"], color)
     )
 
     print(paint(f"    {len(yes)} of {len(breakdown)} details stated in the listing", "dim"))
 
     if yes:
         print()
-        print(paint("     Stated in listing:", "bold"))
+        print(paint("    Stated in listing:", "bold"))
         for item in yes:
             label = CONFIDENCE_LABELS.get(item["field"], item["field"].replace("_", " ").capitalize())
-            print("     " + paint(f"✓ {label}", "green"))
+            print("    " + paint(f"✓ {label}", "green"))
 
     if no:
-        print()
-        print(paint("     Not stated in listing:", "bold"))
-        for item in no:
-            stars_lost = item["weight"]/20
-            label = CONFIDENCE_LABELS.get(item["field"], item["field"].replace("_", " ").capitalize())
-            print("     " + paint(f"☆ {label:<22}", "yellow") + paint(f"-{stars_lost:g} ★", "yellow"))
-    # print(
-    #     f"    Score: "
-    #     + paint(
-    #         f"{result['confidence']}",
-    #         "bold",
-    #         CONFIDENCE_COLOR[result["confidence_band"]]
-    #     )
-    #     + f"  {result['confidence_band']}"
-    # )
-
-    # print()
-
-    # for item in result.get("confidence_breakdown", []):
-    #     field = CONFIDENCE_LABELS.get(item["field"], item["field"].replace("_", " ").capitalize())
-    #     weight = item["weight"]
-
-    #     if item["verified"]:
-    #         print(
-    #             f"    {field:<22}"
-    #             + paint("✓ Verified", "green")
-    #         )
-    #     else:
-    #         print(
-    #             f"    {field:<22}"
-    #             + paint(f"? Missing  -{weight}", "yellow")
-    #         )
+            print()
+            print(paint("    Not stated in listing:", "bold"))
+            for item in no:
+                IMPORTANCE={15: "High importance", 10: "Medium importance", 5: "Low importance"}
+                ratings_lost = item["weight"]
+                level, level_color = importancecolor(ratings_lost)
+                label = CONFIDENCE_LABELS.get(item["field"], item["field"].replace("_", " ").capitalize())
+                print("    " + paint(f"• {label:<22}", level_color) + paint(f"-{ratings_lost:<4}", level_color) + paint(IMPORTANCE.get(ratings_lost), level_color))
 
     # ------------------------------------------------------------------
     # Rank

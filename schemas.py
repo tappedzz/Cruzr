@@ -111,7 +111,7 @@ USER_INPUT_SCHEMA = {
         "prompt": "What's the maximum mileage (in km) you'll accept? (e.g. 80,000 or 80k) Enter 0 for no limit",
         "type": int,
         "min" : 0,
-        "max" : 150_000
+        "max" : 500_000
     },
 
     "fuel_type": {
