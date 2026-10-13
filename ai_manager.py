@@ -88,46 +88,39 @@ def build_prompt(user_input, listings):
 def call_api(prompt):
     response = None
     for model in (MODEL, FALLBACK_MODEL):
-        for _ in range(MAX_ATTEMPTS):
-            try:
-                response = requests.post(
-                    url="https://openrouter.ai/api/v1/chat/completions",
-                    headers={
-                        "Authorization": f"Bearer {API_KEY}",
-                        "Content-Type": "application/json",
-                    },
-                    data=json.dumps({
-                        "model": model,
-                        "messages": [
-                            {
-                                "role": "user",
-                                "content": prompt
-                            }
-                        ],
-                        "reasoning": {"enabled": False},
-                        "response_format": {
-                            "type": "json_schema",
-                            "json_schema": {
-                                "name": "car_recommendation",
-                                "strict": True,
-                                "schema": AI_RESPONSE_SCHEMA,
-                            },
+        try:
+            response = requests.post(
+                url="https://openrouter.ai/api/v1/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {API_KEY}",
+                    "Content-Type": "application/json",
+                },
+                data=json.dumps({
+                    "model": model,
+                    "messages": [
+                        {
+                            "role": "user",
+                            "content": prompt
+                        }
+                    ],
+                    "reasoning": {"enabled": False},
+                    "response_format": {
+                        "type": "json_schema",
+                        "json_schema": {
+                            "name": "car_recommendation",
+                            "strict": True,
+                            "schema": AI_RESPONSE_SCHEMA,
                         },
-                    })
-                )
-                response = response.json()
-                response = response['choices'][0]['message']['content']
-                break
-            except:
-                response = None # Error response, set to None
-                continue
-        if response:
+                    },
+                })
+            )
+            response = response.json()
+            response = response['choices'][0]['message']['content']
             break
+        except:
+            response = None # Error response, set to None
+            continue
 
-    if not response:
-        raise ValueError(f"API call failed for {MODEL} and {FALLBACK_MODEL} "
-                         f"after {MAX_ATTEMPTS} attempts each")
-    
     return response
 
 
@@ -195,7 +188,12 @@ def validate_response(data):
 
 def enrich(user_input, listings):
     prompt = build_prompt(user_input, listings)
-    response = call_api(prompt)
-    response = parse_response(response)
-    response = validate_response(response)
-    return response
+
+    for _ in range(MAX_ATTEMPTS):
+        raw = call_api(prompt)
+        try:
+            return validate_response(parse_response(raw))
+        except ValueError:
+            continue
+
+    raise ValueError(f"AI returned an invalid response after {MAX_ATTEMPTS} attempts")
