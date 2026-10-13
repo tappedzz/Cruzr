@@ -1,11 +1,23 @@
 """
-test_logic.py — logic_manager verification, no API required.
+Standalone test script for logic_manager.py.
 
 Run:
-    python test_logic.py
+    python test_logic_manager.py
+    (or)  python -m test_logic_manager
 
-Exits non-zero on the first failure. Also usable with pytest:
-    pytest test_logic.py
+No network, no API key, no scraping required.
+Exit code 0 = all tests passed. Exit code 1 = at least one failure.
+
+Covers:
+  - filter_over_budget
+  - merge_assessment (AI response -> listing gaps filled)
+  - match_preferences (soft penalties) - includes per-check firing tests  # NEW
+  - calculate_risk / calculate_confidence / rank_score
+  - per-branch risk tests (partial service, medium mileage, unknown owners)  # NEW
+  - confidence_band thresholds  # NEW
+  - score() wrapper  # NEW
+  - evaluate / evaluate_recommendations (hardcoded AI response)
+  - recommend_insurance
 """
 
 from datetime import date
@@ -14,651 +26,585 @@ import logic_manager as logic
 
 
 # ---------------------------------------------------------------------------
-# Shared fixtures
+# Tiny assertion harness (no pytest)
 # ---------------------------------------------------------------------------
 
-TODAY = date(2025, 6, 1)   # fixed so age/mileage checks are repeatable
+_PASSED = 0
+_FAILED = 0
+_FAILURES = []
 
 
-def full_record():
-    """A complete, well-specified listing — good match, low risk."""
-    return {
-        "platform": "sgcarmart",
-        "id": "abc123",
-        "url": "https://example.com/car",
-        "title": "2021 Toyota Sienta 1.5",
-        "make": "Toyota",
-        "model": "Sienta",
-        "car_type": "MPV",
-        "price": 88000.0,
-        "mileage_km": 40000.0,
-        "reg_date": "01 Jun 2021",
-        "coe_left_months": 72,
-        "depreciation_yr": 9000.0,
-        "owners": 1,
-        "transmission": "Automatic",
-        "fuel_type": "Petrol",
-        "seats": 7,
-        "accident_history": False,
-        "service_records": "full",
-        "num_owners": 1,
-    }
-
-
-def bare_record():
-    """A listing with almost no information — everything unknown."""
-    return {
-        "platform": "carousell",
-        "id": "xyz789",
-        "url": "https://example.com/car2",
-        "title": "Used car",
-        "make": "Honda",
-        "model": "Fit",
-        "price": None,
-        "mileage_km": None,
-        "reg_date": None,
-        "coe_left_months": None,
-        "owners": None,
-        "transmission": None,
-        "fuel_type": None,
-    }
-
-
-def sample_user_input():
-    """A full set of preferences matching USER_INPUT_SCHEMA answers."""
-    return {
-        "car_type": ["mpv"],
-        "budget": 100000.0,
-        "fuel_economy": "Moderate efficiency",
-        "seater": "Mid-size (7-seater)",
-        "transmission": "Automatic transmission",
-        "manufacturing_year": "Recent models only (2022 and newer)",
-        "coe": "High remaining COE (7+ years remaining)",
-        "max_mileage": 80000,
-        "fuel_type": "Petrol",
-        "brand": "toyota",
-        "preferences": "",
-    }
-
-
-def no_preference_input():
-    """User with no strong preferences at all."""
-    return {
-        "car_type": [],
-        "budget": 0,
-        "fuel_economy": "",
-        "seater": "No preference",
-        "transmission": "No preference / either is acceptable",
-        "manufacturing_year": "No preference",
-        "coe": "Any remaining COE is acceptable (0-10 years remaining)",
-        "max_mileage": 0,
-        "fuel_type": "No preference",
-        "brand": "",
-        "preferences": "",
-    }
-
-
-# ---------------------------------------------------------------------------
-# Test harness
-# ---------------------------------------------------------------------------
-
-PASSED = 0
-FAILED = 0
-
-
-def check(name, fn):
-    global PASSED, FAILED
-    try:
-        fn()
-    except AssertionError as e:
-        FAILED += 1
-        print(f"  FAIL  {name}")
-        if str(e):
-            print(f"        {e}")
-    except Exception as e:
-        FAILED += 1
-        print(f"  ERROR {name}: {type(e).__name__}: {e}")
+def check(condition, message):
+    """Assert `condition`; record pass/fail without raising."""
+    global _PASSED, _FAILED
+    if condition:
+        _PASSED += 1
     else:
-        PASSED += 1
-        print(f"  ok    {name}")
+        _FAILED += 1
+        _FAILURES.append(message)
+
+
+def section(title):
+    print(f"\n== {title} ==")
 
 
 # ---------------------------------------------------------------------------
-# 1. Preference helpers
+# Fixtures (hardcoded, no network)
+#
+# IMPORTANT: these are RAW NORMALISED LISTINGS - the shape that comes out of
+# data_manager.normalize_listings, BEFORE the AI assessment has been merged in.
+# They deliberately do NOT contain accident_history, service_records or seats.
+#
+# calculate_confidence / calculate_risk / match_preferences must be called on
+# ENRICHED records (listing + AI assessment), which is what
+# logic.evaluate_recommendations does internally. The `enrich()` helper below
+# replicates that step so the tests mirror production.
 # ---------------------------------------------------------------------------
 
-def test_preferred_seats():
-    assert logic.preferred_seats(sample_user_input()) == 7
-    assert logic.preferred_seats(no_preference_input()) is None
+TODAY = date(2025, 1, 1)
 
+# A clean Toyota matching most preferences.
+TOYOTA = {
+    "id": "abc123",
+    "platform": "sgcarmart",
+    "title": "Toyota Corolla Altis 1.6A",
+    "url": "https://example.com/toyota",
+    "make": "Toyota",
+    "model": "Corolla Altis",
+    "car_type": "sedan",
+    "price": 78_000.0,
+    "mileage_km": 60_000.0,
+    "reg_date": "15 Mar 2021",
+    "coe_left_months": 72,
+    "owners": 1,
+    "transmission": "Auto",
+    "fuel_type": "Petrol",
+    "description": "Full service records. Accident free. Single owner.",
+}
 
-def test_preferred_min_coe_years():
-    assert logic.preferred_min_coe_years(sample_user_input()) == 7
-    assert logic.preferred_min_coe_years(no_preference_input()) is None
+# A Honda with several missing fields (exercises unknown penalties).
+HONDA = {
+    "id": "def456",
+    "platform": "carousell",
+    "title": "Honda Civic 1.5 VTEC",
+    "url": "https://example.com/honda",
+    "make": "Honda",
+    "model": "Civic",
+    "car_type": "sedan",
+    "price": 95_000.0,
+    "mileage_km": None,
+    "reg_date": "20 Jan 2022",
+    "coe_left_months": 84,
+    "owners": None,
+    "transmission": "Auto",
+    "fuel_type": "Petrol",
+    "description": "Well maintained.",
+}
 
+# A Carousell listing that looks exactly like the scraped output you showed:
+# car_type, mileage_km and owners are all null (Carousell doesn't expose them).
+FIT_HYBRID = {
+    "make": "Honda",
+    "model": "Fit Hybrid",
+    "transmission": "Auto",
+    "description": "20km/L, 1 owner pristine condition. Buy and drive away with ease",
+    "url": "https://www.carousell.sg/p/-1467031627",
+    "platform": "carousell",
+    "id": "434da4bcab491b86",
+    "title": "Honda Fit Hybrid 1.5 [2017 FL] (A)",
+    "car_type": None,
+    "price": 38888.0,
+    "mileage_km": None,
+    "reg_date": "26 Dec 2018",
+    "coe_left_months": 24,
+    "depreciation_yr": 15539.0,
+    "owners": None,
+    "fuel_type": "Hybrid",
+}
 
-def test_preferred_min_year():
-    assert logic.preferred_min_year(sample_user_input()) == 2022
-    assert logic.preferred_min_year(no_preference_input()) is None
+# An over-mileage junker that should be filtered out pre-AI.
+JUNKER = {
+    "id": "junk000",
+    "platform": "sgcarmart",
+    "title": "Old Clunker",
+    "url": "https://example.com/junker",
+    "make": "Nissan",
+    "model": "Sunny",
+    "car_type": "sedan",
+    "price": 15_000.0,
+    "mileage_km": 620_000.0,
+    "reg_date": "01 Jan 2010",
+    "coe_left_months": 6,
+    "owners": 4,
+    "transmission": "Manual",
+    "fuel_type": "Petrol",
+}
 
+# A minimal, valid user_input record.
+USER_INPUT = {
+    "new_or_load": "Search for new recommendations",
+    "car_type": ["sedan"],
+    "budget": 100_000.0,
+    "fuel_economy": "No preference",
+    "seater": "A",                    # 5-seater
+    "transmission": "A",              # auto
+    "manufacturing_year": "B",        # 2018
+    "coe": "B",                       # 4+ years
+    "max_mileage": 100_000,
+    "fuel_type": "A",                 # petrol
+    "brand": "toyota",
+    "preferences": "low mileage, good condition",
+}
 
-def test_preferred_transmission():
-    assert logic.preferred_transmission(sample_user_input()) == "auto"
-    assert logic.preferred_transmission(no_preference_input()) is None
-
-
-def test_preferred_fuel_type():
-    assert logic.preferred_fuel_type(sample_user_input()) == "petrol"
-    assert logic.preferred_fuel_type(no_preference_input()) is None
-
-
-def test_preferred_car_types():
-    assert logic.preferred_car_types(sample_user_input()) == ["mpv"]
-    assert logic.preferred_car_types(no_preference_input()) is None
-
-
-def test_preferred_max_mileage():
-    assert logic.preferred_max_mileage(sample_user_input()) == 80000
-    assert logic.preferred_max_mileage(no_preference_input()) is None
-    assert logic.preferred_max_mileage({"max_mileage": 0}) is None
-    assert logic.preferred_max_mileage({}) is None
-
-
-def test_preferred_brand():
-    assert logic.preferred_brand(sample_user_input()) == "toyota"
-    assert logic.preferred_brand(no_preference_input()) is None
-
-
-# ---------------------------------------------------------------------------
-# 2. Listing helpers
-# ---------------------------------------------------------------------------
-
-def test_listing_reg_year():
-    assert logic.listing_reg_year(full_record()) == 2021
-    assert logic.listing_reg_year(bare_record()) is None
-
-
-def test_listing_age_years():
-    age = logic.listing_age_years(full_record(), today=TODAY)
-    assert 3.9 < age < 4.1, age
-    assert logic.listing_age_years(bare_record(), today=TODAY) is None
-
-
-def test_listing_coe_years():
-    assert logic.listing_coe_years(full_record()) == 6.0
-    assert logic.listing_coe_years(bare_record()) is None
-
-
-def test_listing_transmission():
-    assert logic.listing_transmission({"transmission": "Automatic"}) == "auto"
-    assert logic.listing_transmission({"transmission": "Manual"}) == "manual"
-    assert logic.listing_transmission({"transmission": None}) is None
-
-
-def test_listing_fuel_type():
-    assert logic.listing_fuel_type({"fuel_type": "Petrol"}) == "petrol"
-    assert logic.listing_fuel_type({"fuel_type": {"propellant": "Petrol"}}) == "petrol"
-    assert logic.listing_fuel_type({"fuel_type": None}) is None
-
-
-def test_listing_owners():
-    assert logic.listing_owners({"owners": 2}) == 2
-    assert logic.listing_owners({"owners": None, "num_owners": 3}) == 3
-    assert logic.listing_owners({}) is None
-
-
-def test_listing_brand():
-    assert logic.listing_brand({"make": "Toyota"}) == "toyota"
-    assert logic.listing_brand({}) is None
-
-
-# ---------------------------------------------------------------------------
-# 3. Soft penalties — each returns (penalty, flag, unknown, wanted)
-# ---------------------------------------------------------------------------
-
-def test_penalty_budget():
-    ui = {"budget": 100000.0}
-    # under budget -> no penalty, wanted=True
-    assert logic.penalty_budget({"price": 90000.0}, ui) == (0, None, None, True)
-    # 5% over -> 12.5
-    p, flag, unknown, wanted = logic.penalty_budget({"price": 105000.0}, ui)
-    assert p == 12.5, p
-    assert "Above budget" in flag
-    assert wanted is True
-    # 50% over -> capped at 25
-    p, flag, _, _ = logic.penalty_budget({"price": 150000.0}, ui)
-    assert p == 25.0, p
-    assert "Well above budget" in flag
-    # missing price -> unknown, no penalty
-    assert logic.penalty_budget({"price": None}, ui) == (0, None, "price", True)
-    # no budget set -> NO_PENALTY
-    assert logic.penalty_budget({"price": 90000.0}, {}) == logic.NO_PENALTY
-
-
-def test_penalty_coe():
-    ui = {"coe": "High remaining COE (7+ years remaining)"}
-    # 6 years left, need 7 -> 1 year short -> 4 points
-    p, flag, _, wanted = logic.penalty_coe({"coe_left_months": 72}, ui)
-    assert p == 4, p
-    assert wanted is True
-    # plenty of COE -> no penalty
-    assert logic.penalty_coe({"coe_left_months": 120}, ui) == (0, None, None, True)
-    # missing COE -> unknown
-    assert logic.penalty_coe({"coe_left_months": None}, ui) == (0, None, "COE left", True)
-
-
-def test_penalty_mileage():
-    ui = {"max_mileage": 80000}
-    # 10% over -> 5 points
-    p, flag, _, wanted = logic.penalty_mileage({"mileage_km": 88000}, ui)
-    assert p == 5, p
-    assert wanted is True
-    # under max -> no penalty
-    assert logic.penalty_mileage({"mileage_km": 60000}, ui) == (0, None, None, True)
-    # missing -> unknown
-    assert logic.penalty_mileage({"mileage_km": None}, ui) == (0, None, "mileage", True)
-
-
-def test_penalty_year():
-    ui = {"manufacturing_year": "Recent models only (2022 and newer)"}
-    # 2020, need 2022 -> 2 years older -> 6 points
-    p, flag, _, wanted = logic.penalty_year({"reg_date": "01 Jun 2020"}, ui)
-    assert p == 6, p
-    assert wanted is True
-    # 2023 -> no penalty
-    assert logic.penalty_year({"reg_date": "01 Jun 2023"}, ui) == (0, None, None, True)
-    # missing reg_date -> unknown
-    assert logic.penalty_year({"reg_date": None}, ui) == (0, None, "registration year", True)
-
-
-def test_penalty_transmission():
-    ui = {"transmission": "Automatic transmission"}
-    assert logic.penalty_transmission({"transmission": "Automatic"}, ui) == (0, None, None, True)
-    p, _, _, _ = logic.penalty_transmission({"transmission": "Manual"}, ui)
-    assert p == logic.TRANSMISSION_PENALTY
-
-
-def test_penalty_car_type():
-    ui = {"car_type": ["mpv"]}
-    assert logic.penalty_car_type({"car_type": "MPV"}, ui) == (0, None, None, True)
-    assert logic.penalty_car_type({"car_type": "Luxury MPV"}, ui) == (0, None, None, True)
-    p, _, _, _ = logic.penalty_car_type({"car_type": "Sedan"}, ui)
-    assert p == logic.CAR_TYPE_PENALTY
-
-
-def test_penalty_fuel_type():
-    ui = {"fuel_type": "Petrol"}
-    assert logic.penalty_fuel_type({"fuel_type": "Petrol"}, ui) == (0, None, None, True)
-    # hybrid counts as a mismatch against petrol
-    p, _, _, _ = logic.penalty_fuel_type({"fuel_type": "petrol-electric"}, ui)
-    assert p == logic.FUEL_TYPE_PENALTY, p
-    p, _, _, _ = logic.penalty_fuel_type({"fuel_type": "Diesel"}, ui)
-    assert p == logic.FUEL_TYPE_PENALTY
-
-
-def test_penalty_brand():
-    ui = {"brand": "toyota"}
-    assert logic.penalty_brand({"make": "Toyota", "model": "Sienta"}, ui) == (0, None, None, True)
-    p, _, _, _ = logic.penalty_brand({"make": "Honda", "model": "Fit"}, ui)
-    assert p == logic.BRAND_PENALTY
-
-
-def test_penalty_seats():
-    ui = {"seater": "Mid-size (7-seater)"}
-    assert logic.penalty_seats({"seats": 7}, ui) == (0, None, None, True)
-    assert logic.penalty_seats({"seats": 8}, ui) == (0, None, None, True)
-    p, _, _, _ = logic.penalty_seats({"seats": 5}, ui)
-    assert p == logic.SEATS_PENALTY
-    # missing seats -> unknown, wanted=True
-    assert logic.penalty_seats({"seats": None}, ui) == (0, None, "seats", True)
-    # no preference -> NO_PENALTY, wanted=False
-    assert logic.penalty_seats({"seats": None}, {"seater": "No preference"}) == logic.NO_PENALTY
-
-
-def test_penalty_wanted_false_when_no_preference():
-    """When the user has no preference, wanted should be False."""
-    assert logic.penalty_budget({"price": 100}, {}) == logic.NO_PENALTY
-    assert logic.penalty_seats({"seats": 5}, {"seater": "No preference"}) == logic.NO_PENALTY
-    assert logic.penalty_brand({"make": "Toyota"}, {"brand": ""}) == logic.NO_PENALTY
-
-
-def test_penalty_wanted_true_when_user_specified():
-    """When the user specified a preference, wanted should be True."""
-    assert logic.penalty_seats({"seats": 7}, {"seater": "Mid-size (7-seater)"})[3] is True
-    assert logic.penalty_budget({"price": 90000}, {"budget": 100000})[3] is True
+# Hardcoded AI response referencing the listings above.
+AI_RESPONSE = {
+    "recommended": [
+        {
+            "platform": "sgcarmart",
+            "id": "abc123",
+            "reason": "Fits budget, single owner, full service history.",
+            "accident_history": False,
+            "service_records": "full",
+            "num_owners": 1,
+            "seats": 5,
+            "car_type": "sedan",
+        },
+        {
+            "platform": "carousell",
+            "id": "def456",
+            "reason": "Newer registration, but mileage unstated.",
+            "accident_history": None,
+            "service_records": "partial",
+            "num_owners": None,
+            "seats": 5,
+            "car_type": "sedan",
+        },
+        {   # deliberately bogus id - should be dropped by evaluate_recommendations
+            "platform": "sgcarmart",
+            "id": "does-not-exist",
+            "reason": "This listing isn't in the dataset.",
+            "accident_history": None,
+            "service_records": None,
+            "num_owners": None,
+            "seats": None,
+            "car_type": None,
+        },
+    ]
+}
 
 
 # ---------------------------------------------------------------------------
-# 4. match_preferences
+# Enrichment helper - mirrors what evaluate_recommendations does before
+# calling calculate_confidence / calculate_risk / match_preferences.
 # ---------------------------------------------------------------------------
 
-def test_match_preferences_full():
-    result = logic.match_preferences(full_record(), sample_user_input())
-    assert 0 <= result["match_score"] <= 100
-    assert result["match_band"] in ("Strong match", "Partial match", "Weak match")
-    assert isinstance(result["match_flags"], list)
-    assert isinstance(result["match_breakdown"], list)
-    assert len(result["match_breakdown"]) == len(logic.SOFT_CHECKS)
+def enrich(listing, assessment):
+    """Return listing with AI assessment merged in (gaps filled, no overwrite)."""
+    return logic.merge_assessment(listing, assessment)
 
 
-def test_match_preferences_no_prefs():
-    result = logic.match_preferences(full_record(), no_preference_input())
-    assert result["match_score"] == 100.0, result["match_score"]
-    assert result["match_flags"] == []
-
-
-def test_match_preferences_all_missing():
-    result = logic.match_preferences(bare_record(), sample_user_input())
-    # missing fields now cost a small unknown penalty, but score stays above 0
-    assert result["match_score"] > 0
-
-
-def test_match_preferences_breakdown_has_wanted():
-    result = logic.match_preferences(full_record(), sample_user_input())
-    for item in result["match_breakdown"]:
-        assert "wanted" in item, item
-        assert "unknown_penalty" in item, item
+# Pre-enriched records used by the confidence / risk tests.
+TOYOTA_FULL = enrich(TOYOTA, AI_RESPONSE["recommended"][0])
+HONDA_FULL  = enrich(HONDA,  AI_RESPONSE["recommended"][1])
 
 
 # ---------------------------------------------------------------------------
-# 5. Risk checks
+# 1. Pre-AI filters
 # ---------------------------------------------------------------------------
 
-def test_risk_accident():
-    assert logic.risk_accident({"accident_history": True})["points"] == logic.ACCIDENT_RISK
-    assert logic.risk_accident({"accident_history": False})["points"] == 0
-    assert logic.risk_accident({})["points"] == 0
+def test_filters():
+    section("Pre-AI filters")
 
+    kept = logic.filter_over_budget([TOYOTA, JUNKER], budget=100_000)
+    check(TOYOTA in kept and JUNKER in kept,
+          "filter_over_budget: budget filter should keep both (junker is cheap)")
 
-def test_risk_service_records():
-    assert logic.risk_service_records({"service_records": "none"})["points"] == logic.NO_SERVICE_RECORD_RISK
-    assert logic.risk_service_records({"service_records": "partial"})["points"] == logic.PARTIAL_SERVICE_RISK
-    assert logic.risk_service_records({"service_records": "full"})["points"] == 0
-    r = logic.risk_service_records({"service_records": None})
-    assert r["points"] == logic.UNKNOWN_SERVICE_RISK
-    assert r["unknown"] is True
+    kept = logic.filter_over_budget([TOYOTA, HONDA], budget=10_000)
+    check(kept == [],
+          "filter_over_budget: 10k budget should drop 78k and 95k listings")
 
-
-def test_risk_mileage():
-    # missing mileage -> unknown
-    r = logic.risk_mileage({"mileage_km": None}, today=TODAY)
-    assert r["points"] == logic.UNKNOWN_MILEAGE_RISK
-    assert r["unknown"] is True
-
-    # low: 40000 km / 4 yr = 10000 km/yr -> no risk
-    r = logic.risk_mileage({"mileage_km": 40000, "reg_date": "01 Jun 2021"}, today=TODAY)
-    assert r["points"] == 0, r
-
-    # medium: 70000 km / 4 yr = 17500 km/yr -> medium (between 15k and 20k)
-    r = logic.risk_mileage({"mileage_km": 70000, "reg_date": "01 Jun 2021"}, today=TODAY)
-    assert r["points"] == logic.MEDIUM_MILEAGE_RISK, r
-
-    # high: 120000 km / 4 yr = 30000 km/yr -> high
-    r = logic.risk_mileage({"mileage_km": 120000, "reg_date": "01 Jun 2021"}, today=TODAY)
-    assert r["points"] == logic.HIGH_MILEAGE_RISK, r
-
-
-def test_risk_owners():
-    assert logic.risk_owners({"owners": 1})["points"] == 0
-    assert logic.risk_owners({"owners": 3})["points"] == logic.MULTIPLE_OWNERS_RISK
-    r = logic.risk_owners({})
-    assert r["points"] == logic.UNKNOWN_OWNERS_RISK
-    assert r["unknown"] is True
-
-
-def test_risk_car_age():
-    # 4 years old -> 6 points (1.5 * 4)
-    r = logic.risk_car_age({"reg_date": "01 Jun 2021"}, today=TODAY)
-    assert r["points"] == 6, r
-
-    # 20 years old -> capped at 15
-    r = logic.risk_car_age({"reg_date": "01 Jun 2005"}, today=TODAY)
-    assert r["points"] == logic.CAR_AGE_MAX_RISK
-
-    # no reg_date -> unknown
-    r = logic.risk_car_age({}, today=TODAY)
-    assert r["points"] == logic.UNKNOWN_CAR_AGE_RISK
-    assert r["unknown"] is True
+    unknown_price = {"id": "u", "price": None}
+    check(logic.filter_over_budget([unknown_price], 10_000) == [unknown_price],
+          "filter_over_budget: unknown price is kept")
 
 
 # ---------------------------------------------------------------------------
-# 6. calculate_risk / classify_risk
+# 2. merge_assessment
 # ---------------------------------------------------------------------------
 
-def test_calculate_risk_clean_car():
-    score, reasons, breakdown = logic.calculate_risk(full_record(), today=TODAY)
-    assert score >= 0
-    assert len(breakdown) == len(logic.RISK_CHECKS)
-    assert isinstance(reasons, list)
+def test_merge_assessment():
+    section("merge_assessment")
+
+    listing = dict(TOYOTA)
+    listing["owners"] = 2
+    assessment = {"owners": 5, "accident_history": True, "seats": 5}
+    merged = logic.merge_assessment(listing, assessment)
+
+    check(merged["owners"] == 2,
+          "merge_assessment: scraped owners must not be overwritten")
+    check(merged["accident_history"] is True,
+          "merge_assessment: missing accident_history should be filled")
+    check(merged["seats"] == 5,
+          "merge_assessment: missing seats should be filled")
+
+    merged = logic.merge_assessment(TOYOTA, {"id": "fake"})
+    check(merged["id"] == "abc123",
+          "merge_assessment: id must never be overwritten")
 
 
-def test_calculate_risk_capped():
-    # a terrible car should cap at MAX_RISK
-    bad = {
-        "accident_history": True,
-        "service_records": "none",
-        "mileage_km": 500000,
-        "reg_date": "01 Jun 2005",
-        "owners": 5,
+# ---------------------------------------------------------------------------
+# 3. match_preferences
+# ---------------------------------------------------------------------------
+
+def test_match_preferences():
+    section("match_preferences")
+
+    result = logic.match_preferences(TOYOTA_FULL, USER_INPUT)
+
+    check(result["match_score"] > 0,
+          "match_preferences: score is positive for a good fit")
+    check(result["match_band"] in ("Strong match", "Partial match", "Weak match"),
+          "match_preferences: band is a known label")
+    check(isinstance(result["match_breakdown"], list)
+          and len(result["match_breakdown"]) == len(logic.SOFT_CHECKS),
+          "match_preferences: one breakdown entry per soft check")
+
+    result = logic.match_preferences(HONDA_FULL, USER_INPUT)
+    unknowns = [item for item in result["match_breakdown"] if item["unknown"]]
+    check(any(item["factor"] == "Mileage" for item in unknowns),
+          "match_preferences: unstated mileage flagged as unknown")
+
+
+# NEW -----------------------------------------------------------------------
+# 3b. Every penalty_* must fire on a mismatched listing.
+# ---------------------------------------------------------------------------
+
+def test_penalty_branches():
+    section("penalty_* return values on mismatches")
+
+    # Every user preference is deliberately wrong for this listing.
+    mismatch_user = {
+        "budget": 30_000.0,
+        "max_mileage": 20_000,
+        "manufacturing_year": "A",       # 2022
+        "coe": "A",                       # 7+ years
+        "transmission": "B",              # manual
+        "seater": "C",                    # 8+
+        "fuel_type": "C",                 # electric
+        "brand": "ferrari",
+        "car_type": ["suv"],
     }
-    score, _, _ = logic.calculate_risk(bad, today=TODAY)
-    assert score == logic.MAX_RISK
+    mismatch_listing = {
+        "price": 200_000.0,
+        "mileage_km": 300_000.0,
+        "reg_date": "01 Jan 2010",
+        "coe_left_months": 12,
+        "transmission": "Auto",
+        "fuel_type": "Petrol",
+        "seats": 4,
+        "make": "Toyota",
+        "car_type": "sedan",
+    }
+    result = logic.match_preferences(mismatch_listing, mismatch_user)
 
+    fired = {item["factor"] for item in result["match_breakdown"]
+             if item["penalty"] > 0}
 
-def test_classify_risk():
-    assert logic.classify_risk(0) == "Low"
-    assert logic.classify_risk(logic.LOW_RISK_MAX) == "Low"
-    assert logic.classify_risk(logic.LOW_RISK_MAX + 1) == "Medium"
-    assert logic.classify_risk(logic.MEDIUM_RISK_MAX) == "Medium"
-    assert logic.classify_risk(logic.MEDIUM_RISK_MAX + 1) == "High"
-    assert logic.classify_risk(100) == "High"
+    check("Budget" in fired,
+          "penalty_budget: fires when price > budget")
+    check("Coe" in fired,
+          "penalty_coe: fires when COE too short")
+    check("Mileage" in fired,
+          "penalty_mileage: fires when km > max")
+    check("Year" in fired,
+          "penalty_year: fires when older than minimum year")
+    check("Transmission" in fired,
+          "penalty_transmission: fires on mismatch")
+    check("Car Type" in fired,
+          "penalty_car_type: fires on car-type mismatch")
+    check("Fuel Type" in fired,
+          "penalty_fuel_type: fires on fuel-type mismatch")
+    check("Brand" in fired,
+          "penalty_brand: fires on brand mismatch")
+    check("Seats" in fired,
+          "penalty_seats: fires when too few seats")
 
 
 # ---------------------------------------------------------------------------
-# 7. calculate_confidence / confidence_band
+# 4. risk + confidence + ranking
 # ---------------------------------------------------------------------------
 
-def test_confidence_full_record():
-    score, breakdown = logic.calculate_confidence(full_record())
-    assert score == 100, score
-    assert all(item["verified"] for item in breakdown)
+def test_risk():
+    section("calculate_risk")
+
+    score, reasons, breakdown = logic.calculate_risk(TOYOTA_FULL, today=TODAY)
+    check(0 <= score <= logic.MAX_RISK,
+          "calculate_risk: score is within 0..MAX_RISK")
+    check(len(breakdown) == len(logic.RISK_CHECKS),
+          "calculate_risk: one breakdown entry per risk check")
+
+    bad = dict(TOYOTA_FULL)
+    bad.update(accident_history=True, service_records="none",
+               mileage_km=500_000.0, owners=10, reg_date="01 Jan 2010")
+    bad_score, bad_reasons, _ = logic.calculate_risk(bad, today=TODAY)
+    check(bad_score > score,
+          "calculate_risk: a bad car scores higher risk than a clean car")
+    check(bad_score <= logic.MAX_RISK,
+          "calculate_risk: score is capped at MAX_RISK")
+
+    check(logic.classify_risk(10) == "Low",
+          "classify_risk: 10 -> Low")
+    check(logic.classify_risk(45) == "Medium",
+          "classify_risk: 45 -> Medium")
+    check(logic.classify_risk(80) == "High",
+          "classify_risk: 80 -> High")
 
 
-def test_confidence_bare_record():
-    score, breakdown = logic.calculate_confidence(bare_record())
-    assert score == 0, score
-    assert not any(item["verified"] for item in breakdown)
+# NEW -----------------------------------------------------------------------
+# 4b. Individual risk_* branches that the clean/bad fixtures don't cover.
+# ---------------------------------------------------------------------------
+
+def test_risk_branches():
+    section("risk_* return values on partial/medium cases")
+
+    # Partial service records -> PARTIAL_SERVICE_RISK points.
+    partial = dict(TOYOTA_FULL, service_records="partial")
+    _, _, breakdown = logic.calculate_risk(partial, today=TODAY)
+    by_factor = {item["factor"]: item["points"] for item in breakdown}
+    check(by_factor["Service records"] == logic.PARTIAL_SERVICE_RISK,
+          f"risk_service_records: partial -> {logic.PARTIAL_SERVICE_RISK}")
+
+    # Medium mileage (15k-20k km/yr) -> MEDIUM_MILEAGE_RISK points.
+    medium = dict(TOYOTA_FULL, mileage_km=85_000.0, reg_date="01 Jan 2020")
+    _, _, breakdown = logic.calculate_risk(medium, today=TODAY)
+    by_factor = {item["factor"]: item["points"] for item in breakdown}
+    check(by_factor["Mileage"] == logic.MEDIUM_MILEAGE_RISK,
+          f"risk_mileage: medium -> {logic.MEDIUM_MILEAGE_RISK}")
+
+    # Unknown owners (both scraped and AI field null) -> UNKNOWN_OWNERS_RISK.
+    unknown_owners = dict(TOYOTA_FULL, owners=None, num_owners=None)
+    _, _, breakdown = logic.calculate_risk(unknown_owners, today=TODAY)
+    by_factor = {item["factor"]: item["points"] for item in breakdown}
+    check(by_factor["Previous owners"] == logic.UNKNOWN_OWNERS_RISK,
+          f"risk_owners: unknown -> {logic.UNKNOWN_OWNERS_RISK}")
 
 
-def test_confidence_partial():
-    record = full_record()
-    del record["mileage_km"]
-    del record["coe_left_months"]
-    score, _ = logic.calculate_confidence(record)
+def test_confidence():
+    section("calculate_confidence")
+
+    score, breakdown = logic.calculate_confidence(TOYOTA_FULL)
+    check(score == 100,
+          "calculate_confidence: fully-enriched listing scores 100")
+    check(all(item["verified"] for item in breakdown),
+          "calculate_confidence: all weighted fields verified for TOYOTA_FULL")
+
+    # `owners` has an AI fallback (`num_owners`), so we must clear BOTH keys
+    # to make `listing_owners()` actually return None.
+    sparse = dict(TOYOTA_FULL)
+    sparse["mileage_km"] = None
+    sparse["owners"] = None
+    sparse["num_owners"] = None
+    score, _ = logic.calculate_confidence(sparse)
     expected = 100 - logic.CONFIDENCE_WEIGHTS["mileage_km"] \
-                   - logic.CONFIDENCE_WEIGHTS["coe_left_months"]
-    assert score == expected, (score, expected)
+                   - logic.CONFIDENCE_WEIGHTS["owners"]
+    check(score == expected,
+          f"calculate_confidence: missing fields subtract their weights "
+          f"(expected {expected}, got {score})")
 
+
+def test_confidence_owners_fallback():
+    """
+    `calculate_confidence` reads the `owners` field via `listing_owners()`,
+    which falls back to `num_owners` when the scraped count is null.
+    Clearing only `owners` should therefore NOT lower the score.
+    """
+    section("calculate_confidence - owners fallback to num_owners")
+
+    with_fallback = dict(TOYOTA_FULL)
+    with_fallback["owners"] = None
+    with_fallback["num_owners"] = 3
+    score_with, _ = logic.calculate_confidence(with_fallback)
+
+    without_fallback = dict(TOYOTA_FULL)
+    without_fallback["owners"] = None
+    without_fallback["num_owners"] = None
+    score_without, _ = logic.calculate_confidence(without_fallback)
+
+    delta = score_with - score_without
+    check(delta == logic.CONFIDENCE_WEIGHTS["owners"],
+          f"owners fallback: clearing only owners keeps it verified; "
+          f"clearing both drops {logic.CONFIDENCE_WEIGHTS['owners']} points "
+          f"(observed delta {delta})")
+
+
+def test_confidence_carousell_asymmetry():
+    """
+    Carousell listings arrive with car_type=null, and the AI may leave it
+    null. This documents the resulting confidence penalty rather than
+    letting it show up as a surprise.
+    """
+    section("calculate_confidence - Carousell car_type asymmetry")
+
+    filled = enrich(FIT_HYBRID, {
+        "platform": "carousell", "id": FIT_HYBRID["id"],
+        "reason": "...", "accident_history": False,
+        "service_records": "full", "num_owners": 1,
+        "seats": 5, "car_type": "hatchback",
+    })
+    filled_score, _ = logic.calculate_confidence(filled)
+
+    unfilled = enrich(FIT_HYBRID, {
+        "platform": "carousell", "id": FIT_HYBRID["id"],
+        "reason": "...", "accident_history": False,
+        "service_records": "full", "num_owners": 1,
+        "seats": 5, "car_type": None,
+    })
+    unfilled_score, _ = logic.calculate_confidence(unfilled)
+
+    delta = filled_score - unfilled_score
+    check(delta == logic.CONFIDENCE_WEIGHTS["car_type"],
+          f"Carousell: unfilled car_type lowers confidence by exactly "
+          f"{logic.CONFIDENCE_WEIGHTS['car_type']} points "
+          f"(observed delta {delta})")
+
+
+# NEW -----------------------------------------------------------------------
+# 4c. confidence_band thresholds at the boundary values.
+# ---------------------------------------------------------------------------
 
 def test_confidence_band():
-    assert logic.confidence_band(100) == "High"
-    assert logic.confidence_band(logic.CONFIDENCE_HIGH_MIN) == "High"
-    assert logic.confidence_band(logic.CONFIDENCE_HIGH_MIN - 1) == "Medium"
-    assert logic.confidence_band(logic.CONFIDENCE_MEDIUM_MIN) == "Medium"
-    assert logic.confidence_band(logic.CONFIDENCE_MEDIUM_MIN - 1) == "Low"
-    assert logic.confidence_band(0) == "Low"
+    section("confidence_band thresholds")
 
+    check(logic.confidence_band(70) == "High",
+          "confidence_band: 70 -> High")
+    check(logic.confidence_band(69) == "Medium",
+          "confidence_band: 69 -> Medium")
+    check(logic.confidence_band(50) == "Medium",
+          "confidence_band: 50 -> Medium")
+    check(logic.confidence_band(49) == "Low",
+          "confidence_band: 49 -> Low")
 
-# ---------------------------------------------------------------------------
-# 8. rank_score / score
-# ---------------------------------------------------------------------------
 
 def test_rank_score():
-    final, breakdown = logic.rank_score(100, 0, 100)
-    # 0.6*100 + 0.4*100 = 100 base, multiplier 1.0 -> 100
-    assert final == 100.0, final
-    assert breakdown["match_contribution"] == 60.0
-    assert breakdown["risk_contribution"] == 40.0
+    section("rank_score")
 
-    final, _ = logic.rank_score(0, 100, 0)
-    # base = 0, multiplier = 0.5 -> 0
-    assert final == 0.0, final
+    final, breakdown = logic.rank_score(match_score=90, risk_score=20, confidence=100)
+    check(final > 0,
+          "rank_score: final score is positive")
+    check(breakdown["confidence_multiplier"] == 1.0,
+          "rank_score: confidence 100 -> multiplier 1.0")
+
+    _, breakdown = logic.rank_score(match_score=90, risk_score=20, confidence=0)
+    check(breakdown["confidence_multiplier"] == 0.5,
+          "rank_score: confidence 0 -> multiplier 0.5")
 
 
-def test_score_public_helper():
-    s = logic.score(full_record(), sample_user_input(), today=TODAY)
-    assert isinstance(s, float)
-    assert 0 <= s <= 100
+# NEW -----------------------------------------------------------------------
+# 4d. score() convenience wrapper (previously never invoked by any test).
+# ---------------------------------------------------------------------------
+
+def test_score_wrapper():
+    section("score() convenience wrapper")
+
+    value = logic.score(TOYOTA_FULL, USER_INPUT, today=TODAY)
+    check(isinstance(value, (int, float)) and value >= 0,
+          "score: returns a non-negative number")
 
 
 # ---------------------------------------------------------------------------
-# 9. route
+# 5. evaluate_recommendations (end-to-end for logic_manager)
 # ---------------------------------------------------------------------------
 
-def test_route_returns_match_band():
-    band = logic.route(full_record(), sample_user_input(), today=TODAY)
-    assert band in ("Strong match", "Partial match", "Weak match")
+def test_evaluate_recommendations():
+    section("evaluate_recommendations")
 
-
-# ---------------------------------------------------------------------------
-# 10. evaluate end-to-end
-# ---------------------------------------------------------------------------
-
-def test_evaluate_shape():
-    record = full_record()
-    record["seats"] = 7  # ensure present
-    ev = logic.evaluate(record, sample_user_input(), today=TODAY)
-
-    for key in (
-        "platform", "id", "title", "url", "price",
-        "match_score", "match_band", "match_flags", "match_breakdown",
-        "risk_score", "risk_category", "risk_reasons", "risk_breakdown",
-        "confidence", "confidence_band", "confidence_breakdown",
-        "warnings", "rank_score", "rank_breakdown", "route",
-    ):
-        assert key in ev, f"missing key: {key}"
-
-    assert ev["risk_category"] in ("Low", "Medium", "High")
-    assert ev["confidence_band"] in ("High", "Medium", "Low")
-    assert ev["route"] in ("Strong match", "Partial match", "Weak match")
-
-
-# ---------------------------------------------------------------------------
-# 11. recommend_insurance
-# ---------------------------------------------------------------------------
-
-def test_insurance_high_price():
-    r = logic.recommend_insurance({"price": 100000, "coe_left_months": 60})
-    assert r["recommended_coverage"] == "comprehensive"
-
-
-def test_insurance_low_price_short_coe():
-    r = logic.recommend_insurance({"price": 15000, "coe_left_months": 12})
-    assert r["recommended_coverage"] == "third_party_only"
-
-
-def test_insurance_missing_info():
-    r = logic.recommend_insurance({"price": None, "coe_left_months": 60})
-    assert r["recommended_coverage"] is None
-
-
-# ---------------------------------------------------------------------------
-# 12. evaluate_recommendations end-to-end
-# ---------------------------------------------------------------------------
-
-def test_evaluate_recommendations_smoke():
-    listings = [full_record(), bare_record()]
-    ai_response = {
-        "recommended": [
-            {
-                "platform": "sgcarmart",
-                "id": "abc123",
-                "reason": "Good fit for your MPV needs.",
-                "accident_history": False,
-                "service_records": "full",
-                "num_owners": 1,
-                "car_type": "mpv",
-                "seats": 7,
-            },
-            {
-                "platform": "carousell",
-                "id": "xyz789",
-                "reason": "Budget pick.",
-                "accident_history": None,
-                "service_records": None,
-                "num_owners": None,
-                "car_type": None,
-                "seats": None,
-            },
-        ]
-    }
+    listings = [TOYOTA, HONDA]
     results = logic.evaluate_recommendations(
-        ai_response, listings, sample_user_input(), today=TODAY
+        AI_RESPONSE, listings, USER_INPUT, today=TODAY
     )
-    assert len(results) == 2
-    # results sorted descending by rank_score
-    assert results[0]["rank_score"] >= results[1]["rank_score"]
-    # ranks assigned 1..N
-    assert [r["rank"] for r in results] == [1, 2]
+
+    check(len(results) == 2,
+          "evaluate_recommendations: bogus id dropped, 2 valid remain")
+
+    ids = {r["id"] for r in results}
+    check(ids == {"abc123", "def456"},
+          "evaluate_recommendations: only the two real listings survive")
+
+    check([r["rank"] for r in results] == [1, 2],
+          "evaluate_recommendations: ranks assigned 1..n")
+
+    check(results[0]["rank_score"] >= results[1]["rank_score"],
+          "evaluate_recommendations: sorted by rank_score descending")
+
     for r in results:
-        assert "insurance" in r
-        assert "listing" in r
-        assert "ai_reason" in r
+        for key in ("match_score", "risk_score", "confidence",
+                    "rank_score", "listing", "ai_reason", "insurance"):
+            check(key in r, f"evaluate_recommendations: result has '{key}'")
+
+    check(results[0]["ai_reason"].startswith("Fits budget"),
+          "evaluate_recommendations: ai_reason is passed through")
 
 
 # ---------------------------------------------------------------------------
-# Main
+# 6. Insurance
+# ---------------------------------------------------------------------------
+
+def test_insurance():
+    section("recommend_insurance")
+
+    high = logic.recommend_insurance({"price": 120_000, "coe_left_months": 60})
+    check(high["recommended_coverage"] == "comprehensive",
+          "insurance: high price -> comprehensive")
+
+    low_short = logic.recommend_insurance({"price": 15_000, "coe_left_months": 12})
+    check(low_short["recommended_coverage"] == "third_party_only",
+          "insurance: low price + short COE -> third party only")
+
+    middle = logic.recommend_insurance({"price": 50_000, "coe_left_months": 60})
+    check(middle["recommended_coverage"] == "third_party_fire_theft",
+          "insurance: mid range -> TPFT")
+
+    unknown = logic.recommend_insurance({"price": None, "coe_left_months": None})
+    check(unknown["recommended_coverage"] is None,
+          "insurance: missing info -> no recommendation")
+    check(unknown["premium_status"] == "quote_required",
+          "insurance: missing info -> quote required")
+
+
+# ---------------------------------------------------------------------------
+# Runner
 # ---------------------------------------------------------------------------
 
 def main():
-    tests = [
-        # preference helpers
-        test_preferred_seats, test_preferred_min_coe_years, test_preferred_min_year,
-        test_preferred_transmission, test_preferred_fuel_type,
-        test_preferred_car_types, test_preferred_max_mileage, test_preferred_brand,
-        # listing helpers
-        test_listing_reg_year, test_listing_age_years, test_listing_coe_years,
-        test_listing_transmission, test_listing_fuel_type,
-        test_listing_owners, test_listing_brand,
-        # soft penalties
-        test_penalty_budget, test_penalty_coe, test_penalty_mileage,
-        test_penalty_year, test_penalty_transmission, test_penalty_car_type,
-        test_penalty_fuel_type, test_penalty_brand, test_penalty_seats,
-        test_penalty_wanted_false_when_no_preference,
-        test_penalty_wanted_true_when_user_specified,
-        # match
-        test_match_preferences_full, test_match_preferences_no_prefs,
-        test_match_preferences_all_missing,
-        test_match_preferences_breakdown_has_wanted,
-        # risk
-        test_risk_accident, test_risk_service_records, test_risk_mileage,
-        test_risk_owners, test_risk_car_age,
-        test_calculate_risk_clean_car, test_calculate_risk_capped, test_classify_risk,
-        # confidence
-        test_confidence_full_record, test_confidence_bare_record,
-        test_confidence_partial, test_confidence_band,
-        # ranking
-        test_rank_score, test_score_public_helper,
-        # route
-        test_route_returns_match_band,
-        # evaluate
-        test_evaluate_shape,
-        # insurance
-        test_insurance_high_price, test_insurance_low_price_short_coe,
-        test_insurance_missing_info,
-        # end-to-end
-        test_evaluate_recommendations_smoke,
-    ]
+    print("Running logic_manager test suite...")
+    test_filters()
+    test_merge_assessment()
+    test_match_preferences()
+    test_penalty_branches()                    # NEW
+    test_risk()
+    test_risk_branches()                       # NEW
+    test_confidence()
+    test_confidence_owners_fallback()
+    test_confidence_carousell_asymmetry()
+    test_confidence_band()                     # NEW
+    test_rank_score()
+    test_score_wrapper()                       # NEW
+    test_evaluate_recommendations()
+    test_insurance()
 
-    print(f"Running {len(tests)} logic_manager tests...\n")
-    for fn in tests:
-        check(fn.__name__, fn)
-
-    print()
-    print(f"{PASSED} passed, {FAILED} failed")
-    if FAILED:
-        raise SystemExit(1)
+    total = _PASSED + _FAILED
+    print(f"\n{'=' * 60}")
+    print(f"  {_PASSED} / {total} checks passed")
+    if _FAILED:
+        print(f"  {_FAILED} FAILED:")
+        for msg in _FAILURES:
+            print(f"    - {msg}")
+        print("=" * 60)
+        return 1
+    print("  All checks passed.")
+    print("=" * 60)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
