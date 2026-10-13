@@ -2,8 +2,8 @@ import os
 from dotenv import load_dotenv
 import requests
 import json
-from schemas import AI_RESPONSE_SCHEMA, CAR_TYPES
-import logic_manager as logic
+from src.schemas import AI_RESPONSE_SCHEMA, CAR_TYPES
+import src.logic_manager as logic
 
 load_dotenv()
 API_KEY = os.getenv("OPENROUTER_API_KEY")

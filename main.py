@@ -2,18 +2,13 @@ import io_manager as io
 import ai_manager as ai
 import logic_manager as logic
 import data_manager as data
-import debug
 
 
 def main():
     while True:
         io.print_banner()
 
-        if debug.DEBUG:
-            user_input = debug.USER_INPUT
-            print("\n[DEBUG] Using predefined user preferences.")
-        else:
-            user_input = io.collect_input()
+        user_input = io.collect_input()
 
         if user_input.get("new_or_load") == "Quit":
             break
