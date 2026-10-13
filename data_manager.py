@@ -52,7 +52,7 @@ def load_listings():
     return listings
 
 def query(listings, filter_fn):
-    raise NotImplementedError  # TODO
+    raise NotImplementedError
 
 def normalize_listings(raw_listings, platform):
     listings = []

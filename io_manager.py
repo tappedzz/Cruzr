@@ -65,8 +65,6 @@ def warning_line(text):
     return paint(f"      ! {text}", "red" if "(+" in text else "yellow")
 
 def print_banner():
-    # TODO: Come up with app name and use
-    # https://patorjk.com/software/taag/
     BANNER = r"""
   /$$$$$$                                         
  /$$__  $$                                        
@@ -282,7 +280,6 @@ def parse_number(raw):
     
 
 def validate_input(raw, spec):
-    # TODO: Proper input validation
     raw = raw.strip()
     choices = spec.get("choices")
     
