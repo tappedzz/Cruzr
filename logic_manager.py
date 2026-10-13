@@ -2,7 +2,7 @@
 # https://www.carzworld.com.sg/blogs/news/how-to-avoid-overpaying-for-a-used-car-in-singapore-2026-guide
 
 from datetime import date, datetime
-import schemas
+import schemas as schemas
 
 
 # ---------------------------------------------------------------------------

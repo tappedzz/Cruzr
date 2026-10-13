@@ -1,4 +1,4 @@
-import schemas
+import schemas as schemas
 import json
 import re
 import os
