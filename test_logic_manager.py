@@ -10,7 +10,7 @@ Exits non-zero on the first failure. Also usable with pytest:
 
 from datetime import date
 
-import src.logic_manager as logic
+import logic_manager as logic
 
 
 # ---------------------------------------------------------------------------

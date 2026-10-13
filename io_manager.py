@@ -1,4 +1,4 @@
-import src.schemas as schemas
+import schemas as schemas
 import json
 import re
 import os
@@ -6,7 +6,7 @@ import sys
 import textwrap
 import threading
 import time
-import src.data_manager as data
+import data_manager as data
 
 USE_COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
 if USE_COLOR and os.name == "nt":

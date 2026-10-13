@@ -4,7 +4,7 @@ import os
 import hashlib
 import random
 from datetime import datetime
-from src.schemas import PLATFORM_FIELD_MAP
+from schemas import PLATFORM_FIELD_MAP
 
 DATA_FILE = "data/output/results.json"
 USER_INPUT_FILE = "data/output/user_input.json" #new
