@@ -168,45 +168,7 @@ class OutputDisplay:
 
         self.__show_risk(result)
 
-        # ------------------------------------------------------------------
-        # Confidence
-        # ------------------------------------------------------------------
-
-        self.print_section_header("CONFIDENCE")
-
-
-        confidence = result["confidence"]
-        color = self.CONFIDENCE_COLOR[result["confidence_band"]]
-
-        breakdown = result.get("confidence_breakdown", [])
-        yes = [item for item in breakdown if item.get("verified")]
-        no = [item for item in breakdown if not item.get("verified")]
-
-        print()
-        print(
-            f"    {'Score':<8}{self.bar(confidence, color)}   "
-            + self.paint(f"{confidence:>3.0f}", "bold", color)
-            + "   " + self.paint(result["confidence_band"], color)
-        )
-
-        print(self.paint(f"    {len(yes)} of {len(breakdown)} details stated in the listing", "dim"))
-
-        if yes:
-            print()
-            print(self.paint("    Stated in listing:", "bold"))
-            for item in yes:
-                label = self.CONFIDENCE_LABELS.get(item["field"], item["field"].replace("_", " ").capitalize())
-                print("    " + self.paint(f"✓ {label}", "green"))
-
-        if no:
-                print()
-                print(self.paint("    Not stated in listing:", "bold"))
-                for item in no:
-                    IMPORTANCE={15: "High importance", 10: "Medium importance", 5: "Low importance"}
-                    ratings_lost = item["weight"]
-                    level, level_color = self.importancecolor(ratings_lost)
-                    label = self.CONFIDENCE_LABELS.get(item["field"], item["field"].replace("_", " ").capitalize())
-                    print("    " + self.paint(f"• {label:<22}", level_color) + self.paint(f"-{ratings_lost:<4}", level_color) + self.paint(IMPORTANCE.get(ratings_lost), level_color))
+        self.__show_confidence(result)
 
         # ------------------------------------------------------------------
         # Rank
@@ -448,6 +410,44 @@ class OutputDisplay:
                         + self.paint(f"! +{points}", "red")
                     )
                     print(f"      {reason}")
+
+    def __show_confidence(self, result: dict):
+        """Confidence score and which details the listing stated or left out."""
+        self.print_section_header("CONFIDENCE")
+
+
+        confidence = result["confidence"]
+        color = self.CONFIDENCE_COLOR[result["confidence_band"]]
+
+        breakdown = result.get("confidence_breakdown", [])
+        yes = [item for item in breakdown if item.get("verified")]
+        no = [item for item in breakdown if not item.get("verified")]
+
+        print()
+        print(
+            f"    {'Score':<8}{self.bar(confidence, color)}   "
+            + self.paint(f"{confidence:>3.0f}", "bold", color)
+            + "   " + self.paint(result["confidence_band"], color)
+        )
+
+        print(self.paint(f"    {len(yes)} of {len(breakdown)} details stated in the listing", "dim"))
+
+        if yes:
+            print()
+            print(self.paint("    Stated in listing:", "bold"))
+            for item in yes:
+                label = self.CONFIDENCE_LABELS.get(item["field"], item["field"].replace("_", " ").capitalize())
+                print("    " + self.paint(f"✓ {label}", "green"))
+
+        if no:
+                print()
+                print(self.paint("    Not stated in listing:", "bold"))
+                for item in no:
+                    IMPORTANCE={15: "High importance", 10: "Medium importance", 5: "Low importance"}
+                    ratings_lost = item["weight"]
+                    level, level_color = self.importancecolor(ratings_lost)
+                    label = self.CONFIDENCE_LABELS.get(item["field"], item["field"].replace("_", " ").capitalize())
+                    print("    " + self.paint(f"• {label:<22}", level_color) + self.paint(f"-{ratings_lost:<4}", level_color) + self.paint(IMPORTANCE.get(ratings_lost), level_color))
 
     def display(self, results):
         """Display recommendation summary with bars and allow detail selection."""
