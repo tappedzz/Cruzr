@@ -172,24 +172,7 @@ class OutputDisplay:
 
         self.__show_rank(result)
 
-        # ------------------------------------------------------------------
-        # AI reasoning
-        # ------------------------------------------------------------------
-
-        if result.get("ai_reason"):
-            self.print_section_header("WHY THE AI PICKED IT")
-
-            print(
-                self.paint(
-                    textwrap.fill(
-                        result["ai_reason"],
-                        width=self.WIDTH - 10,
-                        initial_indent="    ",
-                        subsequent_indent="    "
-                    ),
-                    "cyan"
-                )
-            )
+        self.__show_ai_reason(result)
 
         # ------------------------------------------------------------------
         # Insurance recommendation
@@ -448,6 +431,23 @@ class OutputDisplay:
                 "bold"
             )
         )
+
+    def __show_ai_reason(self, result: dict):
+        """The AI's reason for picking this car, if it gave one."""
+        if result.get("ai_reason"):
+            self.print_section_header("WHY THE AI PICKED IT")
+
+            print(
+                self.paint(
+                    textwrap.fill(
+                        result["ai_reason"],
+                        width=self.WIDTH - 10,
+                        initial_indent="    ",
+                        subsequent_indent="    "
+                    ),
+                    "cyan"
+                )
+            )
 
     def display(self, results):
         """Display recommendation summary with bars and allow detail selection."""
