@@ -123,3 +123,54 @@ class TextQuestion(Question):
  
     def _convert(self, raw):
         return raw
+
+class QuestionFactory:
+    """Builds Question objects from a schema such as schemas.USER_INPUT_SCHEMA."""
+ 
+    def __init__(self, valid_brands, car_types):
+        self._valid_brands = valid_brands
+        self._car_types = car_types
+ 
+    def build_all(self, schema):
+        """Build one Question per schema entry, in schema order."""
+        return [self.build(field_name, spec) for field_name, spec in schema.items()]
+ 
+    def build(self, field_name, spec):
+        """Build the right Question subclass for ONE schema entry."""
+        # arguments every question type shares
+        common = dict(
+            field_name=field_name,
+            prompt=spec["prompt"],
+            choices=spec.get("choices"),
+            compact=bool(spec.get("compact")),
+            max_len=spec.get("max_len", Question.DEFAULT_MAX_LEN),
+        )
+ 
+        if spec.get("len"):                                   # the A/B/C/D questions
+            return ChoiceQuestion(**common)
+ 
+        if spec.get("type") in (int, float):                  # budget, max_mileage
+            return NumberQuestion(
+                **common,
+                min_value=spec.get("min"),
+                max_value=spec.get("max"),
+                as_int=spec["type"] is int,
+            )
+ 
+        if spec.get("multi-choice"):
+            if spec.get("car_type"):
+                # car type is just a MultiChoice with a whitelist, no extra class needed
+                return MultiChoiceQuestion(
+                    **common,
+                    allowed_values=self._car_types,
+                    unknown_message=(
+                        "Unknown car type: {invalid}. "
+                        "Use numbers 1-8 or names, separated by commas."
+                    ),
+                )
+            return MultiChoiceQuestion(**common)
+ 
+        if spec.get("check_brand"):
+            return BrandQuestion(**common, valid_brands=self._valid_brands)
+ 
+        return TextQuestion(**common)
