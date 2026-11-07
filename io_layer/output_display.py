@@ -53,17 +53,13 @@ class OutputDisplay:
         filled = round(width * max(0, min(value, 100)) / 100)
         return self.paint("█" * filled, color) + self.paint("░" * (width - filled), "dim")
 
-    def importancecolor(self, weight):
+    def __importance_color(self, weight):
         if weight >=15:
             return "High", "red"
         if weight >=10:
             return "Medium", "yellow"
         else:
             return "Low", "cyan"
-
-    def warning_line(self, text):
-        # risk reasons carry their points, e.g. "Accident history (+30)"
-        return self.paint(f"      ! {text}", "red" if "(+" in text else "yellow")
 
     # ------------------------------------------------------------------
     # Headers, questions and errors
@@ -160,8 +156,24 @@ class OutputDisplay:
     def display_recommendation_details(self, result):
         """Display a detailed breakdown for one recommendation."""
 
-        listing = result.get("listing", {})
+        self.__show_header(result)
 
+        self.__show_listing(result)
+
+        self.__show_match(result)
+
+        self.__show_risk(result)
+
+        self.__show_confidence(result)
+
+        self.__show_rank(result)
+
+        self.__show_ai_reason(result)
+
+        self.__show_insurance(result)
+
+    def __show_header(self, result: dict):
+        """Rank banner, title, platform, price and listing link."""
         print("\n" + self.paint("━" * self.WIDTH, "cyan"))
         print(
             self.paint(
@@ -186,9 +198,9 @@ class OutputDisplay:
         if result.get("url"):
             print(self.hyperlink(result['url'], "Click here to view "+ self.paint(f"{result['title']}", "bold") + " on " + self.paint(f"{result['platform']}!", "bold")))
 
-        # ------------------------------------------------------------------
-        # Listing information
-        # ------------------------------------------------------------------
+    def __show_listing(self, result: dict):
+        """Make, model, mileage and the other listing fields that are known."""
+        listing = result.get("listing", {})
 
         self.print_section_header("LISTING DETAILS")
 
@@ -214,10 +226,8 @@ class OutputDisplay:
 
                 print(f"    {label:<16}{value}")
 
-        # ------------------------------------------------------------------
-        # Preference
-        # ------------------------------------------------------------------
-
+    def __show_match(self, result: dict):
+        """Preference score and how each preference matched."""
         self.print_section_header("PREFERENCE MATCH")
 
         print(
@@ -256,10 +266,8 @@ class OutputDisplay:
                     + self.paint("✓ Match", "green")
                 )
 
-        # ------------------------------------------------------------------
-        # Risk
-        # ------------------------------------------------------------------
-
+    def __show_risk(self, result: dict):
+        """Risk score and the reason behind each risk factor."""
         self.print_section_header("RISK")
 
         print(
@@ -301,10 +309,8 @@ class OutputDisplay:
                     )
                     print(f"      {reason}")
 
-        # ------------------------------------------------------------------
-        # Confidence
-        # ------------------------------------------------------------------
-
+    def __show_confidence(self, result: dict):
+        """Confidence score and which details the listing stated or left out."""
         self.print_section_header("CONFIDENCE")
 
 
@@ -337,14 +343,12 @@ class OutputDisplay:
                 for item in no:
                     IMPORTANCE={15: "High importance", 10: "Medium importance", 5: "Low importance"}
                     ratings_lost = item["weight"]
-                    level, level_color = self.importancecolor(ratings_lost)
+                    level, level_color = self.__importance_color(ratings_lost)
                     label = self.CONFIDENCE_LABELS.get(item["field"], item["field"].replace("_", " ").capitalize())
                     print("    " + self.paint(f"• {label:<22}", level_color) + self.paint(f"-{ratings_lost:<4}", level_color) + self.paint(IMPORTANCE.get(ratings_lost), level_color))
 
-        # ------------------------------------------------------------------
-        # Rank
-        # ------------------------------------------------------------------
-
+    def __show_rank(self, result: dict):
+        """How the preference, risk and confidence scores add up to the rank score."""
         self.print_section_header("RANK SCORE")
 
 
@@ -371,10 +375,8 @@ class OutputDisplay:
             )
         )
 
-        # ------------------------------------------------------------------
-        # AI reasoning
-        # ------------------------------------------------------------------
-
+    def __show_ai_reason(self, result: dict):
+        """The AI's reason for picking this car, if it gave one."""
         if result.get("ai_reason"):
             self.print_section_header("WHY THE AI PICKED IT")
 
@@ -390,10 +392,8 @@ class OutputDisplay:
                 )
             )
 
-        # ------------------------------------------------------------------
-        # Insurance recommendation
-        # ------------------------------------------------------------------
-
+    def __show_insurance(self, result: dict):
+        """Suggested insurance coverage, why, and alternatives to consider."""
         insurance = result.get("insurance", {})
 
         self.print_section_header("INSURANCE RECOMMENDATION")
