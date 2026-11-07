@@ -61,10 +61,6 @@ class OutputDisplay:
         else:
             return "Low", "cyan"
 
-    def warning_line(self, text):
-        # risk reasons carry their points, e.g. "Accident history (+30)"
-        return self.paint(f"      ! {text}", "red" if "(+" in text else "yellow")
-
     # ------------------------------------------------------------------
     # Headers, questions and errors
     # ------------------------------------------------------------------

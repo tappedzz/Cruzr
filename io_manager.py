@@ -17,12 +17,6 @@ def paint(text, *styles):
 def bar(value, color, width=20):
     return _output.bar(value, color, width)
 
-def importancecolor(weight):
-    return _output.importancecolor(weight)
-
-def warning_line(text):
-    return _output.warning_line(text)
-
 def print_banner():
     return _output.print_banner()
 
