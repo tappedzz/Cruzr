@@ -166,50 +166,7 @@ class OutputDisplay:
 
         self.__show_match(result)
 
-        # ------------------------------------------------------------------
-        # Risk
-        # ------------------------------------------------------------------
-
-        self.print_section_header("RISK")
-
-        print(
-            f"    Score: "
-            + self.paint(
-                f"{result['risk_score']}",
-                "bold",
-                self.RISK_COLOR[result["risk_category"]]
-            )
-            + f"  {result['risk_category']}"
-        )
-
-        print()
-
-        for item in result.get("risk_breakdown", []):
-                factor = item["factor"]
-                points = item["points"]
-                reason = item["reason"]
-
-                if points == 0:
-                    # confirmed fine
-                    print(
-                        f"    {factor:<22}"
-                        + self.paint("✓", "green")
-                        + f" {reason}"
-                    )
-                elif item.get("unknown"):
-                    # not stated in the listing, so a smaller penalty was added
-                    print(
-                        f"    {factor:<22}"
-                        + self.paint(f"? +{points}", "yellow")
-                    )
-                    print(self.paint(f"      {reason}", "yellow"))
-                else:
-                    # confirmed problem
-                    print(
-                        f"    {factor:<22}"
-                        + self.paint(f"! +{points}", "red")
-                    )
-                    print(f"      {reason}")
+        self.__show_risk(result)
 
         # ------------------------------------------------------------------
         # Confidence
@@ -448,6 +405,49 @@ class OutputDisplay:
                     f"    {factor:<18}"
                     + self.paint("✓ Match", "green")
                 )
+
+    def __show_risk(self, result: dict):
+        """Risk score and the reason behind each risk factor."""
+        self.print_section_header("RISK")
+
+        print(
+            f"    Score: "
+            + self.paint(
+                f"{result['risk_score']}",
+                "bold",
+                self.RISK_COLOR[result["risk_category"]]
+            )
+            + f"  {result['risk_category']}"
+        )
+
+        print()
+
+        for item in result.get("risk_breakdown", []):
+                factor = item["factor"]
+                points = item["points"]
+                reason = item["reason"]
+
+                if points == 0:
+                    # confirmed fine
+                    print(
+                        f"    {factor:<22}"
+                        + self.paint("✓", "green")
+                        + f" {reason}"
+                    )
+                elif item.get("unknown"):
+                    # not stated in the listing, so a smaller penalty was added
+                    print(
+                        f"    {factor:<22}"
+                        + self.paint(f"? +{points}", "yellow")
+                    )
+                    print(self.paint(f"      {reason}", "yellow"))
+                else:
+                    # confirmed problem
+                    print(
+                        f"    {factor:<22}"
+                        + self.paint(f"! +{points}", "red")
+                    )
+                    print(f"      {reason}")
 
     def display(self, results):
         """Display recommendation summary with bars and allow detail selection."""
