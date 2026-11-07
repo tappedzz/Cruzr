@@ -160,37 +160,9 @@ class OutputDisplay:
     def display_recommendation_details(self, result):
         """Display a detailed breakdown for one recommendation."""
 
-        listing = result.get("listing", {})
-
         self.__show_header(result)
 
-        # ------------------------------------------------------------------
-        # Listing information
-        # ------------------------------------------------------------------
-
-        self.print_section_header("LISTING DETAILS")
-
-        listing_fields = [
-            ("Make", listing.get("make")),
-            ("Model", listing.get("model")),
-            ("Car type", listing.get("car_type")),
-            ("Mileage", listing.get("mileage_km")),
-            ("Registration", listing.get("reg_date")),
-            ("COE left", listing.get("coe_left_months")),
-            ("Depreciation", listing.get("depreciation_yr")),
-            ("Owners", listing.get("owners")),
-            ("Transmission", listing.get("transmission")),
-            ("Fuel type", listing.get("fuel_type"))
-        ]
-
-        for label, value in listing_fields:
-            if value is not None:
-                if label == "Mileage":
-                    value = f"{value:,.0f} km"
-                elif label == "COE left":
-                    value = f"{value} months"
-
-                print(f"    {label:<16}{value}")
+        self.__show_listing(result)
 
         # ------------------------------------------------------------------
         # Preference
@@ -448,6 +420,34 @@ class OutputDisplay:
 
         if result.get("url"):
             print(self.hyperlink(result['url'], "Click here to view "+ self.paint(f"{result['title']}", "bold") + " on " + self.paint(f"{result['platform']}!", "bold")))
+
+    def __show_listing(self, result: dict):
+        """Make, model, mileage and the other listing fields that are known."""
+        listing = result.get("listing", {})
+
+        self.print_section_header("LISTING DETAILS")
+
+        listing_fields = [
+            ("Make", listing.get("make")),
+            ("Model", listing.get("model")),
+            ("Car type", listing.get("car_type")),
+            ("Mileage", listing.get("mileage_km")),
+            ("Registration", listing.get("reg_date")),
+            ("COE left", listing.get("coe_left_months")),
+            ("Depreciation", listing.get("depreciation_yr")),
+            ("Owners", listing.get("owners")),
+            ("Transmission", listing.get("transmission")),
+            ("Fuel type", listing.get("fuel_type"))
+        ]
+
+        for label, value in listing_fields:
+            if value is not None:
+                if label == "Mileage":
+                    value = f"{value:,.0f} km"
+                elif label == "COE left":
+                    value = f"{value} months"
+
+                print(f"    {label:<16}{value}")
 
     def display(self, results):
         """Display recommendation summary with bars and allow detail selection."""
