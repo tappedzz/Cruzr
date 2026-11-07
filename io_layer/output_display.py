@@ -164,47 +164,7 @@ class OutputDisplay:
 
         self.__show_listing(result)
 
-        # ------------------------------------------------------------------
-        # Preference
-        # ------------------------------------------------------------------
-
-        self.print_section_header("PREFERENCE MATCH")
-
-        print(
-            f"    Score: "
-            + self.paint(
-                f"{result['match_score']:.0f}",
-                "bold",
-                self.MATCH_COLOR[result["match_band"]]
-            )
-            + f"  {result['match_band']}"
-        )
-
-        print()
-
-        for item in result.get("match_breakdown", []):
-            factor = item["factor"]
-            penalty = item["penalty"]
-            unknown = item["unknown"]
-            flag = item["flag"]
-
-            if unknown:
-                status = self.paint(f"? Unknown  -{item['unknown_penalty']}", "yellow")
-                print(f"    {factor:<18}{status}")
-            elif penalty > 0:
-                print(
-                    f"    {factor:<18}"
-                    + self.paint(f"-{penalty:.1f}", "red")
-                )
-                if flag:
-                    print(f"      {flag}")
-            elif not item.get("wanted", True):
-                print(f"    {factor:<18}" + self.paint("— No preference", "dim"))
-            else:
-                print(
-                    f"    {factor:<18}"
-                    + self.paint("✓ Match", "green")
-                )
+        self.__show_match(result)
 
         # ------------------------------------------------------------------
         # Risk
@@ -448,6 +408,46 @@ class OutputDisplay:
                     value = f"{value} months"
 
                 print(f"    {label:<16}{value}")
+
+    def __show_match(self, result: dict):
+        """Preference score and how each preference matched."""
+        self.print_section_header("PREFERENCE MATCH")
+
+        print(
+            f"    Score: "
+            + self.paint(
+                f"{result['match_score']:.0f}",
+                "bold",
+                self.MATCH_COLOR[result["match_band"]]
+            )
+            + f"  {result['match_band']}"
+        )
+
+        print()
+
+        for item in result.get("match_breakdown", []):
+            factor = item["factor"]
+            penalty = item["penalty"]
+            unknown = item["unknown"]
+            flag = item["flag"]
+
+            if unknown:
+                status = self.paint(f"? Unknown  -{item['unknown_penalty']}", "yellow")
+                print(f"    {factor:<18}{status}")
+            elif penalty > 0:
+                print(
+                    f"    {factor:<18}"
+                    + self.paint(f"-{penalty:.1f}", "red")
+                )
+                if flag:
+                    print(f"      {flag}")
+            elif not item.get("wanted", True):
+                print(f"    {factor:<18}" + self.paint("— No preference", "dim"))
+            else:
+                print(
+                    f"    {factor:<18}"
+                    + self.paint("✓ Match", "green")
+                )
 
     def display(self, results):
         """Display recommendation summary with bars and allow detail selection."""
