@@ -53,7 +53,7 @@ class OutputDisplay:
         filled = round(width * max(0, min(value, 100)) / 100)
         return self.paint("█" * filled, color) + self.paint("░" * (width - filled), "dim")
 
-    def importancecolor(self, weight):
+    def __importance_color(self, weight):
         if weight >=15:
             return "High", "red"
         if weight >=10:
@@ -347,7 +347,7 @@ class OutputDisplay:
                 for item in no:
                     IMPORTANCE={15: "High importance", 10: "Medium importance", 5: "Low importance"}
                     ratings_lost = item["weight"]
-                    level, level_color = self.importancecolor(ratings_lost)
+                    level, level_color = self.__importance_color(ratings_lost)
                     label = self.CONFIDENCE_LABELS.get(item["field"], item["field"].replace("_", " ").capitalize())
                     print("    " + self.paint(f"• {label:<22}", level_color) + self.paint(f"-{ratings_lost:<4}", level_color) + self.paint(IMPORTANCE.get(ratings_lost), level_color))
 
