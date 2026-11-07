@@ -72,3 +72,54 @@ class NumberQuestion(Question):
         if self.as_int:
             value = int(value)
         return value
+
+
+class MultiChoiceQuestion(Question):
+    #Pick A,B,C type of questions
+ 
+    def __init__(self, *args, allowed_values=None, unknown_message=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.allowed_values = allowed_values        # None = accept anything
+        self.unknown_message = unknown_message or "Unknown option: {invalid}."
+ 
+    def _convert(self, raw):
+        # string to list
+        values = [x.strip().lower() for x in raw.split(",") if x.strip()]
+        if not values:
+            raise ValueError("Please pick at least one option, separated by commas, e.g. '1, 5'.")
+ 
+        # map "1" -> "sedan" etc. when the question has numbered choices
+        if self.choices:
+            values = [self.choices.get(x, x).lower() for x in values]
+ 
+        if self.allowed_values is not None:
+            invalid = [x for x in values if x not in self.allowed_values]
+            if invalid:
+                raise ValueError(self.unknown_message.format(invalid=", ".join(invalid)))
+        return values
+ 
+ 
+class BrandQuestion(Question):
+    #use brands that are scrapped
+ 
+    def __init__(self, *args, valid_brands=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        # DIP: the brand list is handed in, this class never loads data itself.
+        self._valid_brands = {b.lower() for b in valid_brands}
+ 
+    def _convert(self, raw):
+        brand = raw.lower()
+        if brand == "":
+            return ""
+        if "," in brand:
+            raise ValueError("Please enter just one brand.")
+        if brand not in self._valid_brands:
+            raise ValueError(f"'{raw}' doesn't match any brand in our listings.")
+        return brand
+ 
+ 
+class TextQuestion(Question):
+    """Free text. Used when no other question type applies."""
+ 
+    def _convert(self, raw):
+        return raw
