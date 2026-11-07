@@ -1,12 +1,11 @@
 from output_display import OutputDisplay
 
-_BACK = object()   # sentinel: the user typed 'back'
-_QUIT = object()   # sentinel: the user typed 'quit' / 'exit'
+
  
  
 class InputHandler:
-    BACK_COMMAND = "back"
-    QUIT_COMMANDS = ("quit", "exit")
+    BACK_COMMAND = ("back","b")
+    QUIT_COMMANDS = ('q',"quit", "exit")
     QUIT_VALUE = "Quit"
     LOAD_VALUE = "Load Recommendation"
  
@@ -34,10 +33,10 @@ class InputHandler:
             answer = self._read_valid_answer(question, can_go_back=idx > 0)
  
             # leave the input loop first, then step back a question
-            if answer is _BACK:
+            if answer == "back":
                 idx -= 1
                 continue
-            if answer is _QUIT:
+            if answer == "quit":
                 return {"new_or_load": self.QUIT_VALUE}
  
             record[question.field_name] = answer
@@ -99,10 +98,10 @@ class InputHandler:
                 if not can_go_back:
                     self._output.print_input_error("You're already at the first question.")
                     continue
-                return _BACK
+                return 'back'
  
             if command in self.QUIT_COMMANDS:
-                return _QUIT
+                return 'quit'
  
             try:
                 return self.validate_input(raw, question)
