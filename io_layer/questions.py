@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from number_parser import NumberParser
 
 class Question(ABC):
 

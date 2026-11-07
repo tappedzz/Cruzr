@@ -1,4 +1,4 @@
-
+from output_display import OutputDisplay
 
 _BACK = object()   # sentinel: the user typed 'back'
 _QUIT = object()   # sentinel: the user typed 'quit' / 'exit'
@@ -10,7 +10,7 @@ class InputHandler:
     QUIT_VALUE = "Quit"
     LOAD_VALUE = "Load Recommendation"
  
-    def __init__(self, output: PromptDisplay, questions, reader=input):
+    def __init__(self, output: OutputDisplay, questions, reader=input):
         # DIP: everything this class needs is injected, nothing is created here.
         self._output = output
         self._questions = list(questions)
@@ -62,3 +62,69 @@ class InputHandler:
         Raises ValueError with a user-friendly message on bad input.
         """
         return question.validate(raw)
+
+    def _show_question(self, question, idx, total):
+        out = self._output          # all colours/layout are delegated to it
+ 
+        out.print_question_header(idx + 1, total)
+ 
+        # Question prompt
+        print()
+        print(out.paint(f"  {question.prompt}", "bold"))
+ 
+        # Multiple-choice options
+        if question.choices:
+            print()
+            out.print_choices(question.choices, compact=question.compact)
+ 
+        # Hint about going back (not shown on the first question)
+        if idx > 0:
+            print()
+            print(out.paint(
+                "  (type 'back' to return to the previous question, or 'quit' to exit)",
+                "dim",
+            ))
+ 
+        print()
+ 
+    def _read_valid_answer(self, question, can_go_back):
+        """Keep asking until the answer is valid, or the user goes back / quits.
+        Only the input line repeats on a bad answer, not the whole question."""
+        while True:
+            raw = self._read_line()
+            command = raw.strip().lower()
+ 
+            # Handle 'back' BEFORE validation so it never reaches validate_input
+            if command == self.BACK_COMMAND:
+                if not can_go_back:
+                    self._output.print_input_error("You're already at the first question.")
+                    continue
+                return _BACK
+ 
+            if command in self.QUIT_COMMANDS:
+                return _QUIT
+ 
+            try:
+                return self.validate_input(raw, question)
+            except ValueError as e:
+                self._output.print_input_error(str(e))
+ 
+            # ctrl c is intentionally not caught here so main.py's goodbye
+            # message is used
+ 
+    def _read_line(self):
+        """Print the styled input cursor and read one line."""
+        return self._reader("  " + self._output.paint(">", "bold", "cyan") + " ")
+
+if __name__ == "__main__":
+    import schemas
+    import data_manager as data
+    from questions import QuestionFactory
+ 
+    listings = data.load_listings()
+    factory = QuestionFactory(
+        valid_brands=data.get_unique_brands(listings),
+        car_types=schemas.CAR_TYPES,
+    )
+    questions = factory.build_all(schemas.USER_INPUT_SCHEMA)
+    print(InputHandler(OutputDisplay(), questions).collect_input())
