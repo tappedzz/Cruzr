@@ -174,60 +174,7 @@ class OutputDisplay:
 
         self.__show_ai_reason(result)
 
-        # ------------------------------------------------------------------
-        # Insurance recommendation
-        # ------------------------------------------------------------------
-
-        insurance = result.get("insurance", {})
-
-        self.print_section_header("INSURANCE RECOMMENDATION")
-
-        coverage_names = {
-            "comprehensive": "Comprehensive",
-            "third_party_fire_theft": "Third Party, Fire & Theft (TPFT)",
-            "third_party_only": "Third Party Only (TPO)",
-        }
-
-        coverage = insurance.get("recommended_coverage")
-
-        if coverage:
-            print(
-                f"    Recommended coverage: "
-                f"{coverage_names.get(coverage, coverage)}"
-            )
-        else:
-            print("    Recommended coverage: Insufficient information")
-
-        reasons = insurance.get("reason", [])
-
-        if reasons:
-            print("\n    Why:")
-
-            for reason in reasons:
-                wrapped_reason = textwrap.fill(
-                    reason,
-                    width=self.WIDTH - 10,
-                    initial_indent="      - ",
-                    subsequent_indent="        "
-                )
-                print(self.paint(wrapped_reason, "cyan"))
-
-        alternatives = insurance.get("alternatives", [])
-
-        if alternatives:
-            print("\n    Alternatives to consider:")
-
-            for alternative in alternatives:
-                name = coverage_names.get(alternative, alternative)
-                print(f"      - {name}")
-
-        print(
-            self.paint(
-                "    General guidance only; confirm coverage and "
-                "eligibility with an insurer.",
-                "dim"
-            )
-        )
+        self.__show_insurance(result)
 
     def __show_header(self, result: dict):
         """Rank banner, title, platform, price and listing link."""
@@ -448,6 +395,59 @@ class OutputDisplay:
                     "cyan"
                 )
             )
+
+    def __show_insurance(self, result: dict):
+        """Suggested insurance coverage, why, and alternatives to consider."""
+        insurance = result.get("insurance", {})
+
+        self.print_section_header("INSURANCE RECOMMENDATION")
+
+        coverage_names = {
+            "comprehensive": "Comprehensive",
+            "third_party_fire_theft": "Third Party, Fire & Theft (TPFT)",
+            "third_party_only": "Third Party Only (TPO)",
+        }
+
+        coverage = insurance.get("recommended_coverage")
+
+        if coverage:
+            print(
+                f"    Recommended coverage: "
+                f"{coverage_names.get(coverage, coverage)}"
+            )
+        else:
+            print("    Recommended coverage: Insufficient information")
+
+        reasons = insurance.get("reason", [])
+
+        if reasons:
+            print("\n    Why:")
+
+            for reason in reasons:
+                wrapped_reason = textwrap.fill(
+                    reason,
+                    width=self.WIDTH - 10,
+                    initial_indent="      - ",
+                    subsequent_indent="        "
+                )
+                print(self.paint(wrapped_reason, "cyan"))
+
+        alternatives = insurance.get("alternatives", [])
+
+        if alternatives:
+            print("\n    Alternatives to consider:")
+
+            for alternative in alternatives:
+                name = coverage_names.get(alternative, alternative)
+                print(f"      - {name}")
+
+        print(
+            self.paint(
+                "    General guidance only; confirm coverage and "
+                "eligibility with an insurer.",
+                "dim"
+            )
+        )
 
     def display(self, results):
         """Display recommendation summary with bars and allow detail selection."""
