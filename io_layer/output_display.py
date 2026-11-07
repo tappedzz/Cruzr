@@ -170,35 +170,7 @@ class OutputDisplay:
 
         self.__show_confidence(result)
 
-        # ------------------------------------------------------------------
-        # Rank
-        # ------------------------------------------------------------------
-
-        self.print_section_header("RANK SCORE")
-
-
-        rank = result["rank_breakdown"]
-
-        print(
-            f"    Preference contribution    {rank['match_contribution']:.1f}"
-        )
-        print(
-            f"    Risk contribution          {rank['risk_contribution']:.1f}"
-        )
-        print(
-            f"    Base score                 {rank['base_score']:.1f}"
-        )
-        print(
-            f"    Confidence multiplier      {rank['confidence_multiplier']:.3f}"
-        )
-
-        print()
-        print(
-            self.paint(
-                f"    Final rank score: {rank['final_score']:.1f}",
-                "bold"
-            )
-        )
+        self.__show_rank(result)
 
         # ------------------------------------------------------------------
         # AI reasoning
@@ -448,6 +420,34 @@ class OutputDisplay:
                     level, level_color = self.importancecolor(ratings_lost)
                     label = self.CONFIDENCE_LABELS.get(item["field"], item["field"].replace("_", " ").capitalize())
                     print("    " + self.paint(f"• {label:<22}", level_color) + self.paint(f"-{ratings_lost:<4}", level_color) + self.paint(IMPORTANCE.get(ratings_lost), level_color))
+
+    def __show_rank(self, result: dict):
+        """How the preference, risk and confidence scores add up to the rank score."""
+        self.print_section_header("RANK SCORE")
+
+
+        rank = result["rank_breakdown"]
+
+        print(
+            f"    Preference contribution    {rank['match_contribution']:.1f}"
+        )
+        print(
+            f"    Risk contribution          {rank['risk_contribution']:.1f}"
+        )
+        print(
+            f"    Base score                 {rank['base_score']:.1f}"
+        )
+        print(
+            f"    Confidence multiplier      {rank['confidence_multiplier']:.3f}"
+        )
+
+        print()
+        print(
+            self.paint(
+                f"    Final rank score: {rank['final_score']:.1f}",
+                "bold"
+            )
+        )
 
     def display(self, results):
         """Display recommendation summary with bars and allow detail selection."""
