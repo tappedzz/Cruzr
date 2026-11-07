@@ -162,29 +162,7 @@ class OutputDisplay:
 
         listing = result.get("listing", {})
 
-        print("\n" + self.paint("━" * self.WIDTH, "cyan"))
-        print(
-            self.paint(
-                f"  RECOMMENDATION #{result['rank']}",
-                "bold",
-                "cyan"
-            )
-        )
-        print(self.paint("━" * self.WIDTH, "cyan"))
-
-        print()
-        print(f"    {self.paint(result['title'], 'bold')}")
-
-        price = (
-            f"S${result['price']:,.0f}"
-            if result["price"] is not None
-            else "Price unknown"
-        )
-
-        print(f"    {self.paint(result['platform'], 'cyan')}  |  {self.paint(price, 'bold')}")
-
-        if result.get("url"):
-            print(self.hyperlink(result['url'], "Click here to view "+ self.paint(f"{result['title']}", "bold") + " on " + self.paint(f"{result['platform']}!", "bold")))
+        self.__show_header(result)
 
         # ------------------------------------------------------------------
         # Listing information
@@ -444,6 +422,32 @@ class OutputDisplay:
                 "dim"
             )
         )
+
+    def __show_header(self, result: dict):
+        """Rank banner, title, platform, price and listing link."""
+        print("\n" + self.paint("━" * self.WIDTH, "cyan"))
+        print(
+            self.paint(
+                f"  RECOMMENDATION #{result['rank']}",
+                "bold",
+                "cyan"
+            )
+        )
+        print(self.paint("━" * self.WIDTH, "cyan"))
+
+        print()
+        print(f"    {self.paint(result['title'], 'bold')}")
+
+        price = (
+            f"S${result['price']:,.0f}"
+            if result["price"] is not None
+            else "Price unknown"
+        )
+
+        print(f"    {self.paint(result['platform'], 'cyan')}  |  {self.paint(price, 'bold')}")
+
+        if result.get("url"):
+            print(self.hyperlink(result['url'], "Click here to view "+ self.paint(f"{result['title']}", "bold") + " on " + self.paint(f"{result['platform']}!", "bold")))
 
     def display(self, results):
         """Display recommendation summary with bars and allow detail selection."""
