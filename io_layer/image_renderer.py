@@ -50,15 +50,32 @@ class ImageRenderer(ABC):
 
     # ---------- shared helpers ----------
     def _prepare(self, image):
-        # TODO: convert to RGB
-        # TODO: if self._crop > 0: trim crop/2 off each side  ->  img.crop((left, top, right, bottom))
-        # TODO: if self._enhance: ImageEnhance.Contrast(img).enhance(1.15), same with ImageEnhance.Color
-        # TODO: return img
-        pass
+        img = image.convert("RGB")
+
+        if self._crop > 0:
+            w, h = img.size
+            dx = int(w * self._crop/2)
+            dy = int(h * self._crop)
+            img = img.crop((dx, dy, w - dx, h - dy))
+
+        if self._enhance:
+            img = ImageEnhance.Contrast(img).enhance(1.15)
+            img = ImageEnhance.Sharpness(img).enhance(1.15)
+        return img
 
     @staticmethod
     def _crop_to_aspect(img, ratio):
-        # ratio = wanted width / height
+        w,h = img.size
+        if w / h > ratio:   # too wide
+            new_w = max(1, int(h * ratio))
+            left = (w - new_w) // 2
+            right = left + new_w
+            return img.crop((left, 0, right, h))
+        else:               # too tall
+            new_h = max(1, int(w * ratio))
+            top = (h - new_h) // 2
+            bottom = top + new_h
+            return img.crop((0, top, w, bottom))
         # TODO: if the image is wider than ratio -> cut the left/right equally
         # TODO: else -> cut the top/bottom equally
         # Hint: new_w = int(h * ratio)  or  new_h = int(w / ratio)
