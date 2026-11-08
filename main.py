@@ -32,12 +32,15 @@ def main():
         data.save_user_input(user_input)
 
         listings = data.load_listings()
-
-        ai_response = io.run_with_loading(
-            ai_engine.recommend,
-            user_input,
-            listings
-        )
+        try:
+            ai_response = io.run_with_loading(
+                ai_engine.recommend,
+                user_input,
+                listings
+            )
+        except Exception:
+            print("\n" + io.paint("AI engine failed to return a recommendation. Please try again.", "red"))
+            break
 
         results = logic.evaluate_recommendations(
             ai_response,
