@@ -4,6 +4,7 @@ import logic_manager as logic
 import data_manager as data
 
 
+
 def main():
     while True:
         io.print_banner()
@@ -48,9 +49,25 @@ def main():
 
     print("\n" + io.paint("Thank You for Cruzing with us! Goodbye!", "yellow"))
 
+
+def debug():
+    import schemas
+    import data_manager as data
+    from io_layer.questions import QuestionFactory
+    from io_layer.inputhandler import InputHandler
+    from io_layer.output_display import OutputDisplay
+    listings = data.load_listings()
+    factory = QuestionFactory(
+            valid_brands=data.get_unique_brands(listings),
+            car_types=schemas.CAR_TYPES,
+        )
+    questions = factory.build_all(schemas.USER_INPUT_SCHEMA)
+    print(InputHandler(OutputDisplay(), questions).collect_input())
+
+
 if __name__ == "__main__":
     try:
-        main()
+        debug()
     except (KeyboardInterrupt, EOFError):
         print(
             "\n"

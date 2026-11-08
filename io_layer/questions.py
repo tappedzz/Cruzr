@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from number_parser import NumberParser
+from io_layer.number_parser import NumberParser
 
 class Question(ABC):
 
