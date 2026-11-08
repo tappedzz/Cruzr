@@ -9,6 +9,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY *.py ./
 COPY io_layer/ ./io_layer/
+COPY ai_layer/ ./ai_layer/
 
 VOLUME /app/data
 

@@ -1,11 +1,14 @@
 import io_manager as io
-import ai_manager as ai
 import logic_manager as logic
 import data_manager as data
+
+from ai_layer import build_engine
 
 
 
 def main():
+    ai_engine = build_engine()
+
     while True:
         io.print_banner()
 
@@ -31,7 +34,7 @@ def main():
         listings = data.load_listings()
 
         ai_response = io.run_with_loading(
-            ai.enrich,
+            ai_engine.recommend,
             user_input,
             listings
         )
@@ -67,7 +70,8 @@ def debug(): # use this to test for visuals . Remove after main() has implemente
 
 if __name__ == "__main__":
     try:
-        debug()
+        # debug()
+        main()
     except (KeyboardInterrupt, EOFError):
         print(
             "\n"
