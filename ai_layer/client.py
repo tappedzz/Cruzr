@@ -7,6 +7,8 @@ from .config import AIConfig
 class LLMError(Exception):
     """Raised when a completion request fails (network or malformed reply)."""
 
+class InvalidAPIKeyError(LLMError):
+    """Raised when the API key is invalid or missing."""
 
 class LLMClient(ABC):
     """Minimal interface the service depends on: prompt in, raw text out."""
@@ -28,6 +30,8 @@ class OpenRouterClient(LLMClient):
         for model in (self._config.model, self._config.fallback_model):
             try:
                 return self._post(model, prompt)
+            except InvalidAPIKeyError:
+                raise
             except (requests.RequestException, LLMError):
                 continue
         raise LLMError("All models failed to return a completion")
@@ -58,7 +62,9 @@ class OpenRouterClient(LLMClient):
             )
             response.raise_for_status()
             return response.json()["choices"][0]["message"]["content"]
-        except (requests.RequestException, KeyError, IndexError, TypeError) as exc:
+        except (requests.RequestException, KeyError, IndexError, TypeError, requests.HTTPError) as exc:
+            if exc.response is not None and exc.response.status_code == 401:
+                raise InvalidAPIKeyError("Invalid or missing OpenRouter API key") from exc
             raise LLMError(f"OpenRouter request failed for model {model}: {exc}") from exc
 
     def _schema(self) -> dict:

@@ -1,7 +1,7 @@
 import io_manager as io
 import logic_manager as logic
 import data_manager as data
-
+from ai_layer.client import InvalidAPIKeyError, LLMError
 from ai_layer import build_engine
 
 
@@ -38,8 +38,11 @@ def main():
                 user_input,
                 listings
             )
-        except Exception:
-            print("\n" + io.paint("AI engine failed to return a recommendation. Please try again.", "red"))
+        except InvalidAPIKeyError as exc:
+            print("\n" + io.paint(str(exc), "red"))
+            break
+        except LLMError as exc:
+            print("\n" + io.paint(f"AI request failed: {exc}", "red"))
             break
 
         results = logic.evaluate_recommendations(
