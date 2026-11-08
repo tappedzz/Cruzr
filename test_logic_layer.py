@@ -1,7 +1,10 @@
 """
 Tests for the OOP match score and risk score classes (logic_layer/ + shared/).
 
-Tests the OOP design itself (abstract classes, interface, polymorphism,
+Part 1 proves the refactor didn't change behaviour: every new class is run on
+the same inputs as the Phase 1 functions in logic_manager.py and must give
+exactly the same output.
+Part 2 tests the OOP design itself (abstract classes, interface, polymorphism,
 Open/Closed, Liskov substitution, encapsulation).
 
 Run:  python -m pytest test_logic_layer.py -v
