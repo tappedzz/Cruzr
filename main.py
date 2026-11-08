@@ -50,7 +50,7 @@ def main():
     print("\n" + io.paint("Thank You for Cruzing with us! Goodbye!", "yellow"))
 
 
-def debug():
+def debug(): # use this to test for visuals . Remove after main() has implemented the necessary changes 
     import schemas
     import data_manager as data
     from io_layer.questions import QuestionFactory
