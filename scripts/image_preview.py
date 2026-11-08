@@ -17,9 +17,19 @@ Run from the project folder:
 
     python scripts/image_preview.py --results            # YOUR saved recommendations (data/output/results.json)
     python scripts/image_preview.py --results --details 2   # ...plus the big photo for #2
+
+Sharper options:
+    --mode quad      (default) 2x2 pixels per character - twice the detail of --mode half
+    --crop 0.2       trim 20% off the edges so the car fills more of the picture
+    --no-enhance     turn off the sharpening/contrast boost (to compare)
+    --hires sixel    BIG image as a real picture: Windows Terminal 1.22+, VS Code (images enabled)
+    --hires iterm    BIG image as a real picture: VS Code (images enabled), iTerm2, WezTerm
+    --thumbs iterm   list thumbnails as real pictures too (or --thumbs sixel)
+    --cell 9x18      character size in pixels, if sixel thumbnails come out too big/small
 """
 
 import argparse
+import base64
 import io
 import json
 import os
@@ -28,7 +38,7 @@ import sys
 from pathlib import Path
 
 import requests
-from PIL import Image
+from PIL import Image, ImageEnhance, ImageFilter
 
 if os.name == "nt":
     os.system("")  # switch on ANSI colour handling in older Windows consoles
@@ -75,28 +85,199 @@ def first_photo_url(platform, index):
 # Rendering
 # ---------------------------------------------------------------------------
 
-def render(image, width):
-    """Return a list of strings: the image drawn `width` characters wide.
+# Settings chosen on the command line (see main()).
+SETTINGS = {"mode": "quad", "crop": 0.0, "enhance": True, "hires": None,
+            "thumbs": "blocks", "cell": (8, 16)}
 
-    A terminal character is roughly twice as tall as it is wide, so one character
-    holds one pixel across and two pixels down - which keeps the pixels square.
-    """
+# Quadrant characters: bit 1 = top-left, 2 = top-right, 4 = bottom-left, 8 = bottom-right.
+QUADRANTS = " ▘▝▀▖▌▞▛▗▚▐▜▄▙▟█"
+
+
+def prepare(image, crop=0.0, enhance=True):
+    """Crop away the edges (zooms in on the car) and sharpen before shrinking."""
     img = image.convert("RGB")
-    w, h = img.size
-    pixel_rows = max(2, round(width * h / w))
-    pixel_rows += pixel_rows % 2                      # need an even number of pixel rows
-    img = img.resize((width, pixel_rows), Image.LANCZOS)
-    px = img.load()
+    if crop > 0:
+        w, h = img.size
+        dx, dy = int(w * crop / 2), int(h * crop / 2)
+        img = img.crop((dx, dy, w - dx, h - dy))
+    if enhance:
+        img = ImageEnhance.Contrast(img).enhance(1.15)
+        img = ImageEnhance.Color(img).enhance(1.15)
+    return img
 
+
+def shrink(img, width_px, height_px, enhance=True):
+    small = img.resize((width_px, height_px), Image.LANCZOS)
+    if enhance:  # shrinking blurs edges; a light unsharp mask brings them back
+        small = small.filter(ImageFilter.UnsharpMask(radius=1, percent=80, threshold=3))
+    return small
+
+
+def fg_bg(fg, bg):
+    return f"\033[38;2;{fg[0]};{fg[1]};{fg[2]}m\033[48;2;{bg[0]};{bg[1]};{bg[2]}m"
+
+
+def render_half(img, width):
+    """1 x 2 pixels per character (upper-half block): colour-accurate, softer edges."""
+    rows = max(2, round(width * img.height / img.width))
+    rows += rows % 2
+    px = shrink(img, width, rows, SETTINGS["enhance"]).load()
     lines = []
-    for y in range(0, pixel_rows, 2):
+    for y in range(0, rows, 2):
+        lines.append("".join(fg_bg(px[x, y], px[x, y + 1]) + UPPER_HALF for x in range(width)) + RESET)
+    return lines
+
+
+def render_quad(img, width):
+    """2 x 2 pixels per character (quadrant blocks): twice the detail across.
+
+    Each character can only show 2 colours, so for its 4 pixels we try every way of
+    splitting them into two groups and keep the split whose average colours fit best.
+    """
+    # A character is ~twice as tall as it is wide, so each of its 4 sub-pixels is
+    # half a character wide and half a character tall (1:2). Sample 2 columns per
+    # character but only as many rows as the half-block version, to keep the shape.
+    w_px = width * 2
+    rows = max(2, round(width * img.height / img.width))
+    rows += rows % 2
+    px = shrink(img, w_px, rows, SETTINGS["enhance"]).load()
+    lines = []
+    for y in range(0, rows, 2):
         parts = []
-        for x in range(width):
-            tr, tg, tb = px[x, y]          # top pixel    -> text colour
-            br, bg, bb = px[x, y + 1]      # bottom pixel -> background colour
-            parts.append(f"\033[38;2;{tr};{tg};{tb}m\033[48;2;{br};{bg};{bb}m{UPPER_HALF}")
+        for x in range(0, w_px, 2):
+            quad = [px[x, y], px[x + 1, y], px[x, y + 1], px[x + 1, y + 1]]
+            best = None
+            for mask in range(1, 8):           # 1..7 covers every split (8..14 are mirror images)
+                fg = [quad[i] for i in range(4) if mask >> i & 1]
+                bg = [quad[i] for i in range(4) if not mask >> i & 1]
+                fgc = tuple(sum(c[k] for c in fg) // len(fg) for k in range(3))
+                bgc = tuple(sum(c[k] for c in bg) // len(bg) for k in range(3))
+                err = sum((c[k] - fgc[k]) ** 2 for c in fg for k in range(3)) + \
+                      sum((c[k] - bgc[k]) ** 2 for c in bg for k in range(3))
+                if best is None or err < best[0]:
+                    best = (err, mask, fgc, bgc)
+            _, mask, fgc, bgc = best
+            parts.append(fg_bg(fgc, bgc) + QUADRANTS[mask])
         lines.append("".join(parts) + RESET)
     return lines
+
+
+def render(image, width):
+    """Return a list of strings: the image drawn `width` characters wide."""
+    img = prepare(image, SETTINGS["crop"], SETTINGS["enhance"])
+    if SETTINGS["mode"] == "half":
+        return render_half(img, width)
+    return render_quad(img, width)
+
+
+# ---------------------------------------------------------------------------
+# Real images (full resolution) for terminals that support an image protocol
+# ---------------------------------------------------------------------------
+
+def iterm_image(image, width_chars):
+    """iTerm2 inline-image protocol. Supported by iTerm2, WezTerm and the VS Code
+    terminal (setting "terminal.integrated.enableImages": true)."""
+    img = prepare(image, SETTINGS["crop"], False)
+    img.thumbnail((width_chars * 12, width_chars * 12))
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    data = base64.b64encode(buf.getvalue()).decode()
+    return f"\033]1337;File=inline=1;width={width_chars};preserveAspectRatio=1:{data}\a"
+
+
+def sixel_image(image, width_chars, cell_px=10):
+    """Sixel graphics. Supported by Windows Terminal 1.22+, the VS Code terminal
+    (images enabled), WezTerm, foot, mlterm, xterm -ti vt340."""
+    img = prepare(image, SETTINGS["crop"], False)
+    w = width_chars * cell_px
+    h = max(6, round(w * img.height / img.width))
+    return encode_sixel(img.resize((w, h), Image.LANCZOS))
+
+
+def encode_sixel(rgb_img):
+    """Turn an RGB image (already at its final pixel size) into a sixel string."""
+    w, h = rgb_img.size
+    img = rgb_img.quantize(colors=255, method=Image.Quantize.MEDIANCUT)
+    palette = img.getpalette()[: 255 * 3]
+    px = img.load()
+    out = ["\033Pq", f'"1;1;{w};{h}']
+    for i in range(len(palette) // 3):
+        r, g, b = palette[i * 3: i * 3 + 3]
+        out.append(f"#{i};2;{r * 100 // 255};{g * 100 // 255};{b * 100 // 255}")
+    for band in range(0, h, 6):
+        rows = range(band, min(band + 6, h))
+        colours = {px[x, y] for x in range(w) for y in rows}
+        first = True
+        for c in sorted(colours):
+            if not first:
+                out.append("$")                       # back to start of this band
+            first = False
+            out.append(f"#{c}")
+            line, prev, run = [], None, 0
+            for x in range(w):
+                bits = 0
+                for k, y in enumerate(rows):
+                    if px[x, y] == c:
+                        bits |= 1 << k
+                ch = chr(63 + bits)
+                if ch == prev:
+                    run += 1
+                else:
+                    if prev is not None:
+                        line.append(f"!{run}{prev}" if run > 3 else prev * run)
+                    prev, run = ch, 1
+            line.append(f"!{run}{prev}" if run > 3 else prev * run)
+            out.append("".join(line))
+        out.append("-")                               # next band
+    out.append("\033\\")
+    return "".join(out)
+
+
+def crop_to_aspect(img, ratio):
+    """Centre-crop so width / height == ratio (so nothing gets squashed)."""
+    w, h = img.size
+    if w / h > ratio:
+        new_w = int(h * ratio)
+        x = (w - new_w) // 2
+        return img.crop((x, 0, x + new_w, h))
+    new_h = int(w / ratio)
+    y = (h - new_h) // 2
+    return img.crop((0, y, w, y + new_h))
+
+
+def thumb_sequence(image, cols, rows):
+    """A real-image thumbnail exactly `cols` x `rows` character cells big."""
+    cw, ch = SETTINGS["cell"]
+    img = crop_to_aspect(prepare(image, SETTINGS["crop"], False), (cols * cw) / (rows * ch))
+    if SETTINGS["thumbs"] == "iterm":
+        img = img.resize((cols * cw * 2, rows * ch * 2), Image.LANCZOS)
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        data = base64.b64encode(buf.getvalue()).decode()
+        return f"\033]1337;File=inline=1;width={cols};height={rows};preserveAspectRatio=0:{data}\a"
+    return encode_sixel(img.resize((cols * cw, rows * ch), Image.LANCZOS))
+
+
+def print_card_with_thumb(image, card, cols, gap=3):
+    """Print the card shifted right, then go back up and draw the real image in
+    the empty space on the left. Save/restore cursor keeps everything aligned."""
+    rows = len(card)
+    for line in card:
+        print(" " * (cols + gap) + line)
+    seq = thumb_sequence(image, cols, rows)
+    sys.stdout.write("\0337" + f"\033[{rows}A\r" + seq + "\0338")
+    sys.stdout.flush()
+
+
+def print_big(image, width):
+    """Details-page image: real image if --hires was given, otherwise blocks."""
+    if SETTINGS["hires"] == "iterm":
+        print("  " + iterm_image(image, width))
+    elif SETTINGS["hires"] == "sixel":
+        print(sixel_image(image, width))
+    else:
+        for line in render(image, width):
+            print("  " + line)
 
 
 def placeholder(width, height, label="no photo"):
@@ -232,9 +413,12 @@ def show_results(thumb_width, details_rank=None, details_width=60):
     for result in results:
         image = images.get(photos.get(result.get("id")))
         card = result_card(result)
-        thumb = render(image, thumb_width) if image else placeholder(thumb_width, len(card) - 2)
-        for line in side_by_side(["", *thumb], card):
-            print(line)
+        if image and SETTINGS["thumbs"] in ("iterm", "sixel"):
+            print_card_with_thumb(image, card, thumb_width)
+        else:
+            thumb = render(image, thumb_width) if image else placeholder(thumb_width, len(card) - 2)
+            for line in side_by_side(["", *thumb], card):
+                print(line)
         print()
 
     if details_rank:
@@ -245,8 +429,7 @@ def show_results(thumb_width, details_rank=None, details_width=60):
         image = images.get(photos.get(match.get("id")))
         print(f"\033[1m  RECOMMENDATION #{details_rank} - {match.get('title')}\033[0m\n")
         if image:
-            for line in render(image, details_width):
-                print("  " + line)
+            print_big(image, details_width)
         else:
             print("  (no photo available)")
         print()
@@ -261,7 +444,24 @@ def main():
     parser.add_argument("--results", action="store_true",
                         help="show your saved recommendations with thumbnails")
     parser.add_argument("--details", type=int, help="with --results: big photo for this rank")
+    parser.add_argument("--mode", choices=["quad", "half"], default="quad",
+                        help="quad = 2x2 pixels per character (sharper), half = 1x2 (smoother colours)")
+    parser.add_argument("--crop", type=float, default=0.0,
+                        help="trim this fraction off the edges to zoom in, e.g. 0.2")
+    parser.add_argument("--no-enhance", action="store_true", help="turn off sharpening/contrast")
+    parser.add_argument("--hires", choices=["sixel", "iterm"],
+                        help="draw the BIG image as a real picture (terminal must support it)")
+    parser.add_argument("--thumbs", choices=["blocks", "iterm", "sixel"], default="blocks",
+                        help="how to draw the small list thumbnails (with --results)")
+    parser.add_argument("--cell", default="8x16",
+                        help="your terminal's character size in pixels, e.g. 9x18 (used for sixel sizing)")
     args = parser.parse_args()
+    try:
+        cell = tuple(int(n) for n in args.cell.lower().split("x"))
+    except ValueError:
+        sys.exit("--cell must look like 8x16")
+    SETTINGS.update(mode=args.mode, crop=args.crop, enhance=not args.no_enhance, hires=args.hires,
+                    thumbs=args.thumbs, cell=cell)
 
     if args.results:
         show_results(args.widths[0], args.details, args.widths[-1] if len(args.widths) > 1 else 60)
@@ -298,8 +498,7 @@ def main():
     # 2) each requested size on its own - the details-page layout
     for w in args.widths[1:]:
         print(f"\n== Details-page size ({w} chars wide) ==\n")
-        for line in render(image, w):
-            print("  " + line)
+        print_big(image, w)
     print()
 
 
