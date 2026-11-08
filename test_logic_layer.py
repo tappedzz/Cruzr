@@ -1,0 +1,238 @@
+"""
+Tests for the OOP match score and risk score classes (logic_layer/ + shared/).
+
+Part 1 proves the refactor didn't change behaviour: every new class is run on
+the same inputs as the Phase 1 functions in logic_manager.py and must give
+exactly the same output.
+Part 2 tests the OOP design itself (abstract classes, interface, polymorphism,
+Open/Closed, Liskov substitution, encapsulation).
+
+Run:  python -m pytest test_logic_layer.py -v
+No network or API key needed.
+"""
+
+from datetime import date
+
+import pytest
+
+import logic_manager as logic   # Phase 1 code, only used to compare results
+from logic_layer.budget_check import BudgetCheck
+from logic_layer.penalty_result import PenaltyResult
+from logic_layer.preference_check import PreferenceCheck
+from logic_layer.preference_matcher import PreferenceMatcher
+from logic_layer.risk_assessment import RiskAssessment
+from logic_layer.risk_assessor import RiskAssessor
+from logic_layer.risk_factor import RiskFactor
+from logic_layer.risk_item import RiskItem
+from logic_layer.serialisable import Serialisable
+from shared.car_listing import CarListing
+from shared.user_preferences import UserPreferences
+
+TODAY = date(2026, 11, 8)   # fixed so car-age results don't change over time
+
+# ---------------------------------------------------------------------------
+# Sample data (AI-enriched listings + user answers)
+# ---------------------------------------------------------------------------
+
+LISTINGS = {
+    "clean": {
+        "platform": "sgcarmart", "id": "a1", "price": 48_000.0, "mileage_km": 60_000.0,
+        "reg_date": "19 Aug 2020", "coe_left_months": 60, "owners": 1,
+        "transmission": "Auto", "fuel_type": "Petrol", "make": "Toyota",
+        "model": "Corolla Altis", "car_type": "Sedan", "seats": 5,
+        "accident_history": False, "service_records": "full",
+    },
+    "risky": {
+        "platform": "sgcarmart", "id": "b2", "price": 15_000.0, "mileage_km": 400_000.0,
+        "reg_date": "01 Jan 2012", "coe_left_months": 10, "owners": 4,
+        "transmission": "Manual", "fuel_type": "Diesel", "make": "BMW",
+        "model": "320i", "car_type": "Coupe", "seats": 4,
+        "accident_history": True, "service_records": "none",
+    },
+    "missing_data": {
+        "platform": "carousell", "id": "c3", "price": None, "make": "Honda", "model": "Freed",
+    },
+    "carousell_style": {
+        "platform": "carousell", "id": "d4", "price": 62_000.0, "mileage_km": 16_700.0,
+        "reg_date": "23 May 2017", "coe_left_months": 30, "owners": None, "num_owners": 2,
+        "transmission": "Automatic", "fuel_type": {"propellant": "Petrol-Electric"},
+        "make": "Toyota", "model": "Prius", "car_type": "hatchback", "seats": 5,
+        "accident_history": None, "service_records": "partial",
+    },
+    "medium_mileage": {
+        "platform": "sgcarmart", "id": "e5", "price": 75_000.0, "mileage_km": 110_000.0,
+        "reg_date": "01 Jan 2020", "coe_left_months": 90, "owners": 3,
+        "transmission": "Auto", "fuel_type": "Electric", "make": "Hyundai",
+        "model": "Kona", "car_type": "SUV", "seats": 7,
+        "accident_history": False, "service_records": None,
+    },
+    "brand_new": {
+        "platform": "sgcarmart", "id": "f6", "price": 130_000.0, "mileage_km": 2_000.0,
+        "reg_date": "01 Jun 2026", "coe_left_months": 118, "owners": 1,
+        "transmission": "Auto", "fuel_type": "Petrol", "make": "Mazda",
+        "model": "CX-5", "car_type": "Sports Car", "seats": 5,
+        "accident_history": False, "service_records": "full",
+    },
+}
+
+USERS = {
+    "no_preferences": {},
+    "typical": {
+        "budget": 50_000.0, "car_type": ["1", "6"], "seater": "A", "transmission": "A",
+        "manufacturing_year": "B", "coe": "B", "max_mileage": 80_000,
+        "fuel_type": "B", "brand": "toyota",
+    },
+    "everything_wrong": {
+        "budget": 30_000.0, "max_mileage": 20_000, "manufacturing_year": "A", "coe": "A",
+        "transmission": "B", "seater": "C", "fuel_type": "C", "brand": "ferrari",
+        "car_type": ["suv"],
+    },
+    "text_answers": {
+        "budget": 60_000.0, "car_type": "Sedan, SUV, Sports Car", "seater": "Mid-size (7-seater)",
+        "transmission": "Manual transmission", "fuel_type": "Petrol", "coe": "C",
+        "manufacturing_year": "D", "max_mileage": 0, "brand": "",
+    },
+}
+
+
+def match_new(record, answers):
+    return PreferenceMatcher().match(CarListing(record), UserPreferences(answers))
+
+
+def risk_new(record):
+    return RiskAssessor().assess(CarListing(record), TODAY)
+
+
+# ---------------------------------------------------------------------------
+# Part 1: same results as Phase 1
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("listing_name", LISTINGS)
+@pytest.mark.parametrize("user_name", USERS)
+def test_match_score_same_as_phase1(listing_name, user_name):
+    record, answers = LISTINGS[listing_name], USERS[user_name]
+    old = logic.match_preferences(record, answers)
+    new = match_new(record, answers).to_dict()
+    assert new == old
+
+
+@pytest.mark.parametrize("listing_name", LISTINGS)
+def test_risk_score_same_as_phase1(listing_name):
+    record = LISTINGS[listing_name]
+    old_score, old_reasons, old_breakdown = logic.calculate_risk(record, today=TODAY)
+    new = risk_new(record).to_dict()
+    assert new["risk_score"] == old_score
+    assert new["risk_reasons"] == old_reasons
+    assert new["risk_breakdown"] == old_breakdown
+    assert new["risk_category"] == logic.classify_risk(old_score)
+
+
+@pytest.mark.parametrize("score", [0, 29, 30, 59, 60, 100])
+def test_risk_category_boundaries_same_as_phase1(score):
+    assessment = RiskAssessment([RiskItem("Test", score, "test", False)])
+    assert assessment.category == logic.classify_risk(score)
+
+
+@pytest.mark.parametrize("budget", [None, 0, 40_000.0, 50_000.0, 100_000.0])
+def test_filter_over_budget_same_as_phase1(budget):
+    records = list(LISTINGS.values())
+    old_ids = [r["id"] for r in logic.filter_over_budget(records, budget)]
+    new_ids = [l.id for l in BudgetCheck.filter_over_budget([CarListing(r) for r in records], budget)]
+    assert new_ids == old_ids
+
+
+def test_merge_assessment_same_as_phase1():
+    listing = LISTINGS["missing_data"]
+    assessment = {"id": "ignored", "platform": "carousell", "accident_history": False,
+                  "service_records": "partial", "num_owners": 3, "car_type": "mpv",
+                  "seats": 7, "reason": "Good family car"}
+    old = logic.merge_assessment(listing, assessment)
+    new = CarListing(listing).merge_assessment(assessment)
+    assert new.id == old["id"] == "c3"            # id is never overwritten
+    assert new.seats == old["seats"] == 7
+    assert new.car_type == old["car_type"]
+    assert new.owners == 3                         # falls back to the AI's num_owners
+    assert new.service_records == old["service_records"]
+    assert new.accident_history is old["accident_history"]
+
+
+# ---------------------------------------------------------------------------
+# Part 2: OOP design
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("create", [
+    lambda: PreferenceCheck("x", "y"),
+    lambda: RiskFactor("x"),
+    lambda: Serialisable(),
+])
+def test_abstract_classes_cannot_be_created(create):
+    with pytest.raises(TypeError):
+        create()
+
+
+def test_results_implement_serialisable():
+    match = match_new(LISTINGS["clean"], USERS["typical"])
+    risk = risk_new(LISTINGS["clean"])
+    for result in [match, risk]:
+        assert isinstance(result, Serialisable)
+        assert isinstance(result.to_dict(), dict)
+
+
+def test_scores_are_read_only():
+    match = match_new(LISTINGS["clean"], USERS["typical"])
+    risk = risk_new(LISTINGS["clean"])
+    with pytest.raises(AttributeError):
+        match.score = 100
+    with pytest.raises(AttributeError):
+        risk.score = 0
+
+
+def test_every_check_handles_missing_data():
+    """Liskov: every PreferenceCheck can stand in for another and never crashes on gaps."""
+    empty = CarListing({})
+    prefs = UserPreferences(USERS["typical"])
+    for check in PreferenceMatcher.default_checks():
+        result = check.check(empty, prefs)
+        assert isinstance(result, PenaltyResult)
+        assert result.penalty == 0
+        assert result.is_unknown
+
+
+def test_every_risk_factor_handles_missing_data():
+    """Liskov: every RiskFactor returns a RiskItem, even for an empty listing."""
+    for factor in RiskAssessor.default_factors():
+        assert isinstance(factor.assess(CarListing({}), TODAY), RiskItem)
+
+
+def test_unknown_fields_lower_match_without_direct_penalty():
+    match = match_new({}, USERS["typical"])   # listing states nothing, user wants everything
+    breakdown = match.to_dict()["match_breakdown"]
+    unknown_lines = [line for line in breakdown if line["unknown"]]
+    assert len(unknown_lines) == 9
+    assert all(line["penalty"] == 0 for line in unknown_lines)
+    assert all(line["unknown_penalty"] == PenaltyResult.UNKNOWN_PENALTY for line in unknown_lines)
+    assert match.score == 100 - PreferenceMatcher.UNKNOWN_PENALTY_MAX   # capped at 15
+
+
+class FloodDamageRisk(RiskFactor):
+    """A brand-new rule, used to show Open/Closed."""
+
+    def assess(self, listing, today=None):
+        return self._item(50, "Flood damage")
+
+
+def test_new_risk_rule_needs_no_change_to_assessor():
+    """Open/Closed: add a rule by passing a new subclass in, RiskAssessor is unchanged."""
+    listing = CarListing(LISTINGS["clean"])
+    base = RiskAssessor().assess(listing, TODAY)
+    extended = RiskAssessor(RiskAssessor.default_factors() + [FloodDamageRisk("Flood damage")])
+    result = extended.assess(listing, TODAY)
+    assert result.score == min(base.score + 50, RiskAssessment.MAX_RISK)
+    assert "Flood damage (+50)" in result.reasons
+
+
+def test_matcher_uses_only_the_checks_it_is_given():
+    """Aggregation: the matcher runs whatever checks are passed in."""
+    matcher = PreferenceMatcher([BudgetCheck("Budget", "price")])
+    result = matcher.match(CarListing(LISTINGS["risky"]), UserPreferences(USERS["typical"]))
+    assert [line["factor"] for line in result.to_dict()["match_breakdown"]] == ["Budget"]
