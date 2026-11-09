@@ -1,4 +1,4 @@
-from logic_layer.risk_item import RiskItem
+from logic_layer.risk.risk_item import RiskItem
 from logic_layer.serialisable import Serialisable
 
 

@@ -16,14 +16,14 @@ from datetime import date
 import pytest
 
 import logic_manager as logic   # Phase 1 code, only used to compare results
-from logic_layer.budget_check import BudgetCheck
-from logic_layer.penalty_result import PenaltyResult
-from logic_layer.preference_check import PreferenceCheck
-from logic_layer.preference_matcher import PreferenceMatcher
-from logic_layer.risk_assessment import RiskAssessment
-from logic_layer.risk_assessor import RiskAssessor
-from logic_layer.risk_factor import RiskFactor
-from logic_layer.risk_item import RiskItem
+from logic_layer.match.budget_check import BudgetCheck
+from logic_layer.match.penalty_result import PenaltyResult
+from logic_layer.match.preference_check import PreferenceCheck
+from logic_layer.match.preference_matcher import PreferenceMatcher
+from logic_layer.risk.risk_assessment import RiskAssessment
+from logic_layer.risk.risk_assessor import RiskAssessor
+from logic_layer.risk.risk_factor import RiskFactor
+from logic_layer.risk.risk_item import RiskItem
 from logic_layer.serialisable import Serialisable
 from shared.car_listing import CarListing
 from shared.user_preferences import UserPreferences

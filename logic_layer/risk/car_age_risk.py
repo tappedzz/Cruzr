@@ -1,4 +1,4 @@
-from logic_layer.risk_factor import RiskFactor
+from logic_layer.risk.risk_factor import RiskFactor
 
 
 class CarAgeRisk(RiskFactor):

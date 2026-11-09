@@ -1,5 +1,5 @@
-from logic_layer.match_result import MatchResult
-from logic_layer.risk_assessment import RiskAssessment
+from logic_layer.match.match_result import MatchResult
+from logic_layer.risk.risk_assessment import RiskAssessment
 from logic_layer.confidence_result import ConfidenceResult
 
 class WarningBuilder:

@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from typing import Any
 
-from logic_layer.penalty_result import PenaltyResult
+from logic_layer.match.penalty_result import PenaltyResult
 from shared.car_listing import CarListing
 from shared.user_preferences import UserPreferences
 

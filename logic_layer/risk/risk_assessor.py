@@ -1,12 +1,12 @@
 from datetime import date
 
-from logic_layer.accident_risk import AccidentRisk
-from logic_layer.car_age_risk import CarAgeRisk
-from logic_layer.mileage_risk import MileageRisk
-from logic_layer.owners_risk import OwnersRisk
-from logic_layer.risk_assessment import RiskAssessment
-from logic_layer.risk_factor import RiskFactor
-from logic_layer.service_record_risk import ServiceRecordRisk
+from logic_layer.risk.accident_risk import AccidentRisk
+from logic_layer.risk.car_age_risk import CarAgeRisk
+from logic_layer.risk.mileage_risk import MileageRisk
+from logic_layer.risk.owners_risk import OwnersRisk
+from logic_layer.risk.risk_assessment import RiskAssessment
+from logic_layer.risk.risk_factor import RiskFactor
+from logic_layer.risk.service_record_risk import ServiceRecordRisk
 from shared.car_listing import CarListing
 
 
