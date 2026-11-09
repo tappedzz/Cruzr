@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from logic_layer.Insurance.insurance_recommendation import InsuranceRecommendation
+from logic_layer.insurance.insurance_recommendation import InsuranceRecommendation
 
 class InsuranceRule(ABC):
     """Abstract base class for insurance recommendation rules."""

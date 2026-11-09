@@ -17,6 +17,12 @@ class WarningBuilder:
     LOW_CONFIDENCE_MSG = "Low confidence: key data missing"
     CONFIDENCE_MEDIUM_MIN = 50
 
+    def _tag_for(self, flag: str) -> str:
+        for prefix, tag in self.FLAG_TAGS.items():
+            if flag.startswith(prefix):
+                return tag
+        return None
+
     def build(self, match: MatchResult, risk: RiskAssessment, confidence: ConfidenceResult) -> list[str]:
         warnings = []
 

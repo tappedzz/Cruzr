@@ -1,5 +1,5 @@
-from logic_layer.Insurance.insurance_rule import InsuranceRule
-from logic_layer.Insurance.insurance_recommendation import InsuranceRecommendation
+from logic_layer.insurance.insurance_rule import InsuranceRule
+from logic_layer.insurance.insurance_recommendation import InsuranceRecommendation
 
 class StandardRule(InsuranceRule):
     def applies(self, listing) -> bool:
