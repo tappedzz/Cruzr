@@ -1,4 +1,4 @@
-from confidence_result import ConfidenceResult
+from logic_layer.confidence_result import ConfidenceResult
 
 class ConfidenceCalculator:
     """Calculates confidence score based on missing data fields."""

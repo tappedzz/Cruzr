@@ -1,9 +1,9 @@
-from serialisable import Serialisable
-from match_result import MatchResult
-from risk_assessment import RiskAssessment
-from confidence_result import ConfidenceResult
-from rank_result import RankResult
-from insurance_recommendation import InsuranceRecommendation
+from logic_layer.serialisable import Serialisable
+from logic_layer.match_result import MatchResult
+from logic_layer.risk_assessment import RiskAssessment
+from logic_layer.confidence_result import ConfidenceResult
+from logic_layer.rank_result import RankResult
+from logic_layer.Insurance.insurance_recommendation import InsuranceRecommendation
 
 class Evaluation(Serialisable):
     """Holds the complete evaluation result for a single listing."""

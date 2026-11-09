@@ -1,6 +1,6 @@
-from match_result import MatchResult
-from risk_assessment import RiskAssessment
-from confidence_result import ConfidenceResult
+from logic_layer.match_result import MatchResult
+from logic_layer.risk_assessment import RiskAssessment
+from logic_layer.confidence_result import ConfidenceResult
 
 class WarningBuilder:
     """Builds a list of warning strings based on match, risk, and confidence results."""

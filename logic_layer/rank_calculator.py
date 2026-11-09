@@ -1,4 +1,4 @@
-from rank_result import RankResult
+from logic_layer.rank_result import RankResult
 
 class RankCalculator:
     """Calculates the final rank score of a listing."""
