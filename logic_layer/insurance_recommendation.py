@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from logic_layer.serialisable import Serialisable
+from serialisable import Serialisable
 
 @dataclass
 class InsuranceRecommendation(Serialisable):
