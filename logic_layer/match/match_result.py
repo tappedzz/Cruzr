@@ -1,4 +1,4 @@
-from logic_layer.penalty_result import PenaltyResult
+from logic_layer.match.penalty_result import PenaltyResult
 from logic_layer.serialisable import Serialisable
 
 

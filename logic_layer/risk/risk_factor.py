@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from datetime import date
 
-from logic_layer.risk_item import RiskItem
+from logic_layer.risk.risk_item import RiskItem
 from shared.car_listing import CarListing
 
 

@@ -1,5 +1,5 @@
-from logic_layer.penalty_result import PenaltyResult
-from logic_layer.preference_check import PreferenceCheck
+from logic_layer.match.penalty_result import PenaltyResult
+from logic_layer.match.preference_check import PreferenceCheck
 
 
 class YearCheck(PreferenceCheck):
