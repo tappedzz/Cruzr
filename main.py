@@ -43,14 +43,13 @@ def main():
                     break
             continue
 
-        data.save_user_input(user_input)
+        data.save(user_input, data.USER_INPUT_FILE)
 
-        listings = data.load_listings()
         try:
             ai_response = output.run_with_loading(
                 ai_engine.recommend,
                 user_input,
-                listings
+                listings.load_listings()
             )
         except InvalidAPIKeyError as exc:
             print("\n" + output.paint(str(exc), "red"))
