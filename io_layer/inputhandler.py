@@ -117,39 +117,43 @@ class InputHandler:
 
 
     def recommendation_menu(self,results):
-        self._output.display(results)
+        # outer loop: show the list again after the user leaves a details page
         while True:
-            choice = self._read_line()
+            self._output.display(results)
 
-            if choice in ("q", "quit", "exit"):
-                return
+            while True:
+                # strip/lower so "Q", "Back" and "back " also work
+                choice = self._read_line().strip().lower()
 
-            elif choice=="back":
-                return "restart"
+                if choice in ("q", "quit", "exit"):
+                    return
 
-            try:
-                number = int(choice)
-            except ValueError:
-                self._output.print_input_error(
-                    f"Please enter a number from 1 to {len(results)}, Q, or 'back'."
+                elif choice=="back":
+                    return "restart"
+
+                try:
+                    number = int(choice)
+                except ValueError:
+                    self._output.print_input_error(
+                        f"Please enter a number from 1 to {len(results)}, Q, or 'back'."
+                    )
+                    continue
+
+                if not 1 <= number <= len(results):
+                    self._output.print_input_error(
+                        f"Please enter a number from 1 to {len(results)}, or Q, or 'back'."
+                    )
+                    continue
+
+                # Show detailed breakdown for selected car
+                self._output.display_recommendation_details(results[number - 1])
+
+                print()
+                print(self._output.paint("-" * self._output.WIDTH, "dim"))
+                input(
+                    "  Press Enter to return to the recommendation list..."
                 )
-                continue
-
-            if not 1 <= number <= len(results):
-                self._output.print_input_error(
-                    f"Please enter a number from 1 to {len(results)}, or Q, or 'back'."
-                )
-                continue
-
-            # Show detailed breakdown for selected car
-            self._output.display_recommendation_details(results[number - 1])
-
-            print()
-            print(self._output.paint("-" * self.WIDTH, "dim"))
-            input(
-                "  Press Enter to return to the recommendation list..."
-            )
-            break
+                break   # leave the input loop -> outer loop redraws the list
 
 
 

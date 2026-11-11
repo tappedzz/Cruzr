@@ -38,8 +38,7 @@ def main():
                 print("\nNo saved recommendations found. Choose B to search for new cars.")
                 continue
             else:
-                inputhandler.recommendation_menu(previous)
-                if choice != "break":
+                if inputhandler.recommendation_menu(previous) != "restart":
                     break
             continue
 
@@ -60,12 +59,12 @@ def main():
 
         results = logic.evaluate_recommendations(
             ai_response,
-            listings,
+            listings.load_listings(),
             user_input
         )
 
         data.save(results)
-        choice=InputHandler.recommendation_menu(results)
+        choice = inputhandler.recommendation_menu(results)
         if choice != "restart":
             break
 
