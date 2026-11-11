@@ -4,6 +4,9 @@ import sys
 import textwrap
 import threading
 import time
+import shutil
+from io_layer.image_fetcher import ImageFetcher
+from io_layer.image_renderer import ImageRenderer
 
 
 class OutputDisplay:
@@ -34,6 +37,19 @@ class OutputDisplay:
     CONFIDENCE_COLOR = {"High": "green", "Medium": "yellow", "Low": "red"}
     WIDTH = 68
     SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+    THUMB_COLS = 26       # thumbnail width
+    DETAIL_COLS = 60      # big photo width
+
+    def __init__(self):
+        mode = os.environ.get("CRUZR_IMAGES", "blocks").lower()
+        if not self.USE_COLOR or shutil.get_terminal_size().columns < 100:
+            mode = "off"                                   # no colour or narrow terminal -> no photos
+        self.__renderer = ImageRenderer.create(mode)       # None when off
+        self.__fetcher = ImageFetcher() if self.__renderer else None
+
+    def __image_url(self, result):
+        listing = result.get("listing") or {}
+        return result.get("image_url") or listing.get("image_url")
 
     # ------------------------------------------------------------------
     # Colour helpers
@@ -171,6 +187,14 @@ class OutputDisplay:
         self.__show_ai_reason(result)
 
         self.__show_insurance(result)
+
+        self.__show_image(result)
+
+    def __show_image(self, result: dict):
+        if self.__renderer:
+            print()
+            image = self.__fetcher.fetch_image(self.__image_url(result))   # already cached from the list
+            self.__renderer.draw(image, self.DETAIL_COLS, indent=4)
 
     def __show_header(self, result: dict):
         """Rank banner, title, platform, price and listing link."""
@@ -445,12 +469,46 @@ class OutputDisplay:
             )
         )
 
+
+    def __card_lines(self, result):
+        price = (f"S${result['price']:,.0f}" if result["price"] is not None else "Price unknown")
+        edge = self.paint("│", "dim")
+        badge_color = "yellow" if result["rank"] == 1 else "cyan"
+        badge = self.paint(f" #{result['rank']} ", "reverse", "bold", badge_color)
+
+        lines = [
+            "  " + self.paint("╭─", "dim") + badge + self.paint("─ ", "dim") + self.paint(result["title"], "bold"),
+            f"  {edge}  {self.paint(result['platform'], 'cyan')}" + self.paint("  ·  ", "dim")
+            + self.paint(price, "bold", "green"),
+            f"  {edge}",
+        ]
+        scores = [
+            ("Preference", result["match_score"], result["match_band"], self.MATCH_COLOR),
+            ("Risk", result["risk_score"], result["risk_category"], self.RISK_COLOR),
+            ("Confidence", result["confidence"], result["confidence_band"], self.CONFIDENCE_COLOR),
+        ]
+        for label, value, band, colors in scores:
+            color = colors[band]
+            lines.append(f"  {edge}  {label:<14}{self.bar(value, color)}   "
+                        + self.paint(f"{value:>3.0f}", "bold", color) + "   " + self.paint(band, color))
+            lines.append(f"  {edge}")
+        lines.append(f"  {edge}  " + self.paint("─" * 14, "dim"))
+        lines.append(f"  {edge}  {'Rank score':<14}" + self.paint(f"{result['rank_score']:.1f}", "bold", "magenta"))
+        lines.append("  " + self.paint("╰" + "─" * (self.WIDTH - 3), "dim"))
+        return lines
+
     def display(self, results):
         """Display recommendation summary with bars and allow detail selection."""
 
         if not results:
             print("\n" + self.paint("No suitable cars found. Please start a new search.", "yellow"))
             return "restart" #goes straight back to qn 1
+        photos = {}
+        if self.__renderer:
+            print("\n  " + self.paint("Loading photos...", "dim"), end="\r", flush=True)
+            photos = self.__fetcher.fetch_multiple_images([self.__image_url(r) for r in results])
+            print("\033[2K", end="")          # clear the "Loading photos..." line
+
 
         while True:
             print("\n" + self.paint("=" * self.WIDTH, "cyan"))
@@ -464,56 +522,13 @@ class OutputDisplay:
             print(self.paint("=" * self.WIDTH, "cyan"))
 
             for result in results:
-                price = (
-                    f"S${result['price']:,.0f}"
-                    if result["price"] is not None
-                    else "Price unknown"
-                )
-
-                # Each recommendation is a card with a border down the left
-                edge = self.paint("│", "dim")
-
-                # Rank badge, gold for the top pick
-                badge_color = "yellow" if result["rank"] == 1 else "cyan"
-                badge = self.paint(f" #{result['rank']} ", "reverse", "bold", badge_color)
-
+                card = self.__card_lines(result)
                 print()
-                print(
-                    "  " + self.paint("╭─", "dim") + badge
-                    + self.paint("─ ", "dim") + self.paint(result["title"], "bold")
-                )
-
-                print(
-                    f"  {edge}  {self.paint(result['platform'], 'cyan')}"
-                    + self.paint("  ·  ", "dim")
-                    + self.paint(price, "bold", "green")
-                )
-                print(f"  {edge}")
-
-                # Preference, risk and confidence bars
-                scores = [
-                    ("Preference", result["match_score"], result["match_band"], self.MATCH_COLOR),
-                    ("Risk", result["risk_score"], result["risk_category"], self.RISK_COLOR),
-                    ("Confidence", result["confidence"], result["confidence_band"], self.CONFIDENCE_COLOR),
-                ]
-
-                # a blank bordered line after each bar so the rows don't look crammed
-                for label, value, band, colors in scores:
-                    color = colors[band]
-                    print(
-                        f"  {edge}  {label:<14}{self.bar(value, color)}   "
-                        + self.paint(f"{value:>3.0f}", "bold", color)
-                        + "   " + self.paint(band, color)
-                    )
-                    print(f"  {edge}")
-
-                # Rank score, set apart by a thin divider
-                print(f"  {edge}  " + self.paint("─" * 14, "dim"))
-                print(
-                    f"  {edge}  {'Rank score':<14}"
-                    + self.paint(f"{result['rank_score']:.1f}", "bold", "magenta")
-                )
-                print("  " + self.paint("╰" + "─" * (self.WIDTH - 3), "dim"))
+                if self.__renderer:
+                    self.__renderer.draw_beside(photos.get(self.__image_url(result)), card, self.THUMB_COLS)
+                else:
+                    for line in card:
+                        print(line)
                 print()
 
             print()
