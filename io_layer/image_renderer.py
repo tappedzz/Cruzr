@@ -111,37 +111,46 @@ class ImageRenderer(ABC):
 class BlockRenderer(ImageRenderer):
     QUADRANTS = " ▘▝▀▖▌▞▛▗▚▐▜▄▙▟█"   # index = bitmask: 1 top-left, 2 top-right, 4 bottom-left, 8 bottom-right
 
-    def _draw_image_beside(self, image, lines, cols):
-        # TODO: rows = len(lines)
-        # TODO: crop to aspect cols / (2 * rows)    <- a character is ~twice as tall as wide
-        # TODO: print render(...) side by side with lines
-        pass
-
     def _draw_image(self, image, cols, indent):
-        # TODO: rows = round(cols * height / width / 2)
-        # TODO: print each line of render(...) with indent spaces in front
-        pass
+        img = self._prepare(image)
+        rows = max(1, round(cols * img.height / img.width / 2))
+        for line in self.render(img, cols, rows):
+            print(" " * indent + line)
+
+    def _draw_image_beside(self, image, lines, cols):
+        rows = len(lines)
+        img = self._crop_to_aspect(self._prepare(image), cols / (2 * rows))
+        self._print_side_by_side(self.render(img, cols, rows), lines)
 
     def render(self, img, cols, rows):
-        # TODO: resize to (cols * 2, rows * 2)   <- 2x2 pixels per character
-        # TODO: if enhance: .filter(ImageFilter.UnsharpMask(radius=1, percent=80, threshold=3))
-        # TODO: for every 2x2 block of pixels:
-        #         mask, fg, bg = self.__best_split([top-left, top-right, bottom-left, bottom-right])
-        #         text colour  \033[38;2;R;G;Bm  = fg
-        #         background   \033[48;2;R;G;Bm  = bg
-        #         character    QUADRANTS[mask]
-        # TODO: end each line with RESET, return the list of lines
-        pass
+        small = img.resize((cols * 2, rows * 2), Image.Resampling.BILINEAR)
+        if self._enhance:
+            small = small.filter(ImageFilter.UnsharpMask(radius=1, percent=80, threshold=3))
+        px = small.load()
+        lines = []
+        for y in range(0, rows * 2, 2):
+            parts = []
+            for x in range(0, cols * 2, 2):
+                quad = [px[x + dx, y + dy] for dy in range(2) for dx in range(2)]
+                mask, fg, bg = self.__best_split(quad)
+                parts.append(f"\033[38;2;{fg[0]};{fg[1]};{fg[2]}m\033[48;2;{bg[0]};{bg[1]};{bg[2]}m{self.QUADRANTS[mask]}")
+            lines.append("".join(parts) + RESET)    
 
+        return lines
+    
     @staticmethod
     def __best_split(quad):
-        # quad = 4 (r, g, b) tuples. A character can only show 2 colours.
-        # TODO: for mask in 1..7:
-        #         fg pixels = those whose bit is set in mask, bg = the rest
-        #         average each group's colour
-        #         error = sum of squared differences from each group's average
-        # TODO: return (mask, fg_colour, bg_colour) with the smallest error
-        pass
+        best = None
+        for mask in range(1,8):
+            fg = [quad[i] for i in range(4) if mask & (1 << i)]
+            bg = [quad[i] for i in range(4) if not mask & (1 << i)]
+            fg_avg = tuple(sum(c[i] for c in fg) // len(fg) for i in range(3))
+            bg_avg = tuple(sum(c[i] for c in bg) // len(bg) for i in range(3))
+            err = (sum((c[k] - fg_avg[k]) ** 2 for c in fg for k in range(3)) +
+                sum((c[k] - bg_avg[k]) ** 2 for c in bg for k in range(3)))
+            if best is None or err < best[0]:
+                best = (err, mask, fg_avg, bg_avg)
+        return best[1], best[2], best[3]   # mask, fg, bg 
 
 
 class GraphicsRenderer(ImageRenderer):
