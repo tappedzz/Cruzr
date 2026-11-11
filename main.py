@@ -63,7 +63,7 @@ def main():
             user_input
         )
 
-        data.save(results)
+        data.save(results, data.DATA_FILE)
         choice = inputhandler.recommendation_menu(results)
         if choice != "restart":
             break
