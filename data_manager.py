@@ -82,6 +82,8 @@ def _normalize_listing(raw, platform):
     listing["depreciation_yr"] = _to_number(raw.get(mapping["depreciation_yr"])) 
     listing["owners"] = _to_number(raw.get(mapping["owners"]))
     listing["fuel_type"] = _normalize_fuel_type(raw.get(mapping["fuel_type"]))
+    photos = raw.get("photos") or []
+    listing["image_url"] = photos[0] if photos else raw.get("image")
 
     return listing
 
