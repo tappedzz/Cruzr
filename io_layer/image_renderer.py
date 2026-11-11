@@ -22,21 +22,26 @@ class ImageRenderer(ABC):
 
     @staticmethod
     def create(mode, **options):
-        # TODO: "off" -> return None
-        # TODO: build a dict {"blocks": BlockRenderer, "sixel": ..., "iterm": ...}
-        # TODO: return dict.get(mode, BlockRenderer)(**options)   <- unknown mode = safe default
-        pass
+        if mode == "off":
+            return None
+        renderers = {"blocks": BlockRenderer,
+                     "sixel": SixelRenderer,
+                     "iterm": ItermRenderer}
+        return renderers.get(mode, BlockRenderer)(**options)
 
     # ---------- public: same for every renderer ----------
     def draw_beside(self, image, lines, cols):
-        # TODO: if image is None -> print a placeholder box beside the lines
-        #       (use self.placeholder(...) and self._print_side_by_side(...))
-        # TODO: else -> call self._draw_image_beside(...)
-        pass
+        if image is None:
+            self._print_side_by_side(self.placeholder(cols, len(lines)), lines)
+        else:
+            self._draw_image_beside(image, lines, cols)
 
     def draw(self, image, cols, indent=2):
-        # TODO: if image is None -> print "(no photo available)" indented
-        # TODO: else -> call self._draw_image(...)
+        if image is None:
+            for line in self.placeholder(cols, 4):
+                print(" " * indent + line)
+        else:
+            self._draw_image(image, cols, indent)
         pass
 
     # ---------- children must fill these in ----------
@@ -55,7 +60,7 @@ class ImageRenderer(ABC):
         if self._crop > 0:
             w, h = img.size
             dx = int(w * self._crop/2)
-            dy = int(h * self._crop)
+            dy = int(h * self._crop/2)
             img = img.crop((dx, dy, w - dx, h - dy))
 
         if self._enhance:
@@ -72,14 +77,10 @@ class ImageRenderer(ABC):
             right = left + new_w
             return img.crop((left, 0, right, h))
         else:               # too tall
-            new_h = max(1, int(w * ratio))
+            new_h = max(1, int(w / ratio))
             top = (h - new_h) // 2
             bottom = top + new_h
             return img.crop((0, top, w, bottom))
-        # TODO: if the image is wider than ratio -> cut the left/right equally
-        # TODO: else -> cut the top/bottom equally
-        # Hint: new_w = int(h * ratio)  or  new_h = int(w / ratio)
-        pass
 
     @staticmethod
     def visible_len(text):
