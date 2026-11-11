@@ -54,12 +54,18 @@ class ListingNormalizer(ABC):
         listing["depreciation_yr"] = self._to_number(raw.get(m["depreciation_yr"]))
         listing["owners"] = self._to_number(raw.get(m["owners"]))
         listing["fuel_type"] = self._normalize_fuel_type(raw.get(m["fuel_type"]))
+        listing["image_url"] = self._image_url(raw) #new field for image url
         return listing
 
     @abstractmethod
     def _build_description(self, raw: dict) -> str | None:
         """The platform-specific rule: how the description text is built.
         May be None when the listing has no description."""
+
+    @abstractmethod
+    def _image_url(self, raw: dict) -> str | None:
+        """The platform-specific rule: where the listing's main photo URL is.
+        None when the listing has no photo."""
 
     # ------------------------------------------------------------------
     # Protected helpers shared by every platform
@@ -162,6 +168,10 @@ class CarousellNormalizer(ListingNormalizer):
     def _build_description(self, raw: dict) -> str | None:
         return raw.get("description")      # carousell: used as it is
 
+    def _image_url(self, raw: dict) -> str | None:
+        photos = raw.get("photos") or []
+        return photos[0] if photos else None 
+
 
 class SgcarmartNormalizer(ListingNormalizer):
     """Inherits ListingNormalizer (UML: inheritance arrow).
@@ -178,3 +188,6 @@ class SgcarmartNormalizer(ListingNormalizer):
         return " ".join(part for part in (
             raw.get("description"), raw.get("features"), raw.get("accessories")
         ) if part)
+    def _image_url(self, raw: dict) -> str | None:
+        url = raw.get("image")
+        return None if self._is_missing(url) else url 
