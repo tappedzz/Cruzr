@@ -7,7 +7,7 @@ ListingRepository: where the car listings come from.
 import random
 from typing import Callable
 
-from data_layer.data_store import DataStore
+from data_layer.datastore import DataStore
 from data_layer.listing_normalizer import (
     CarousellNormalizer,
     ListingNormalizer,

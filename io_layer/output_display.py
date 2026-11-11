@@ -497,6 +497,10 @@ class OutputDisplay:
         lines.append("  " + self.paint("╰" + "─" * (self.WIDTH - 3), "dim"))
         return lines
 
+    
+    def colored(self):
+        return "  " + self.paint(">", "bold", "cyan") + " "
+    
     def display(self, results):
         """Display recommendation summary with bars and allow detail selection."""
 
@@ -510,7 +514,7 @@ class OutputDisplay:
             print("\033[2K", end="")          # clear the "Loading photos..." line
 
 
-        while True:
+
             print("\n" + self.paint("=" * self.WIDTH, "cyan"))
             print(
                 self.paint(
@@ -538,40 +542,40 @@ class OutputDisplay:
             print("  Enter 'back' to start a new search.")
             print(self.paint("-" * self.WIDTH, "dim"))
 
-            while True:
-                choice = input(
-                    "  " + self.paint(">", "bold", "cyan") + " "
-                ).strip().lower()
+            # while True:
+            #     choice = input(
+            #         "  " + self.paint(">", "bold", "cyan") + " "
+            #     ).strip().lower()
 
-                if choice in ("q", "quit", "exit"):
-                    return
+            #     if choice in ("q", "quit", "exit"):
+            #         return
 
-                elif choice=="back":
-                    return "restart"
+            #     elif choice=="back":
+            #         return "restart"
 
-                try:
-                    number = int(choice)
-                except ValueError:
-                    self.print_input_error(
-                        f"Please enter a number from 1 to {len(results)}, Q, or 'back'."
-                    )
-                    continue
+            #     try:
+            #         number = int(choice)
+            #     except ValueError:
+            #         self.print_input_error(
+            #             f"Please enter a number from 1 to {len(results)}, Q, or 'back'."
+            #         )
+            #         continue
 
-                if not 1 <= number <= len(results):
-                    self.print_input_error(
-                        f"Please enter a number from 1 to {len(results)}, or Q, or 'back'."
-                    )
-                    continue
+            #     if not 1 <= number <= len(results):
+            #         self.print_input_error(
+            #             f"Please enter a number from 1 to {len(results)}, or Q, or 'back'."
+            #         )
+            #         continue
 
-                # Show detailed breakdown for selected car
-                self.display_recommendation_details(results[number - 1])
+            #     # Show detailed breakdown for selected car
+            #     self.display_recommendation_details(results[number - 1])
 
-                print()
-                print(self.paint("-" * self.WIDTH, "dim"))
-                input(
-                    "  Press Enter to return to the recommendation list..."
-                )
-                break
+            #     print()
+            #     print(self.paint("-" * self.WIDTH, "dim"))
+            #     input(
+            #         "  Press Enter to return to the recommendation list..."
+            #     )
+            #     break
 
     # ------------------------------------------------------------------
     # Debugging and loading spinner

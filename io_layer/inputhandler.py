@@ -4,7 +4,7 @@ from io_layer.output_display import OutputDisplay
  
  
 class InputHandler:
-    BACK_COMMAND = ("back","b")
+    BACK_COMMAND = "back"
     QUIT_COMMANDS = ('q',"quit", "exit")
     QUIT_VALUE = "Quit"
     LOAD_VALUE = "Load Recommendation"
@@ -31,8 +31,8 @@ class InputHandler:
             self._show_question(question, idx, total)
  
             answer = self._read_valid_answer(question, can_go_back=idx > 0)
- 
             # leave the input loop first, then step back a question
+            
             if answer == "back":
                 idx -= 1
                 continue
@@ -114,6 +114,44 @@ class InputHandler:
     def _read_line(self):
         """Print the styled input cursor and read one line."""
         return self._reader("  " + self._output.paint(">", "bold", "cyan") + " ")
+
+
+    def recommendation_menu(self,results):
+        self._output.display(results)
+        while True:
+            choice = self._read_line()
+
+            if choice in ("q", "quit", "exit"):
+                return
+
+            elif choice=="back":
+                return "restart"
+
+            try:
+                number = int(choice)
+            except ValueError:
+                self._output.print_input_error(
+                    f"Please enter a number from 1 to {len(results)}, Q, or 'back'."
+                )
+                continue
+
+            if not 1 <= number <= len(results):
+                self._output.print_input_error(
+                    f"Please enter a number from 1 to {len(results)}, or Q, or 'back'."
+                )
+                continue
+
+            # Show detailed breakdown for selected car
+            self._output.display_recommendation_details(results[number - 1])
+
+            print()
+            print(self._output.paint("-" * self.WIDTH, "dim"))
+            input(
+                "  Press Enter to return to the recommendation list..."
+            )
+            break
+
+
 
 if __name__ == "__main__":
     import schemas
