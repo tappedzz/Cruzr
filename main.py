@@ -56,6 +56,11 @@ def main():
         except LLMError as exc:
             print("\n" + output.paint(f"AI request failed: {exc}", "red"))
             break
+        except ValueError as exc:
+            print("\n" + output.paint(
+                f"AI returned an unusable response: {exc}", "red"
+            ))
+            continue
 
         results = logic.evaluate_recommendations(
             ai_response,
