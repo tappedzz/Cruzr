@@ -515,32 +515,32 @@ class OutputDisplay:
 
 
 
-            print("\n" + self.paint("=" * self.WIDTH, "cyan"))
-            print(
-                self.paint(
-                    f"  TOP {len(results)} RECOMMENDATIONS",
-                    "bold",
-                    "cyan"
-                )
+        print("\n" + self.paint("=" * self.WIDTH, "cyan"))
+        print(
+            self.paint(
+                f"  TOP {len(results)} RECOMMENDATIONS",
+                "bold",
+                "cyan"
             )
-            print(self.paint("=" * self.WIDTH, "cyan"))
+        )
+        print(self.paint("=" * self.WIDTH, "cyan"))
 
-            for result in results:
-                card = self.__card_lines(result)
-                print()
-                if self.__renderer:
-                    self.__renderer.draw_beside(photos.get(self.__image_url(result)), card, self.THUMB_COLS)
-                else:
-                    for line in card:
-                        print(line)
-                print()
-
+        for result in results:
+            card = self.__card_lines(result)
             print()
-            print(self.paint("-" * self.WIDTH, "dim"))
-            print("  Enter a recommendation number to view its details.")
-            print("  Enter Q to exit.")
-            print("  Enter 'back' to start a new search.")
-            print(self.paint("-" * self.WIDTH, "dim"))
+            if self.__renderer:
+                self.__renderer.draw_beside(photos.get(self.__image_url(result)), card, self.THUMB_COLS)
+            else:
+                for line in card:
+                    print(line)
+            print()
+
+        print()
+        print(self.paint("-" * self.WIDTH, "dim"))
+        print("  Enter a recommendation number to view its details.")
+        print("  Enter Q to exit.")
+        print("  Enter 'back' to start a new search.")
+        print(self.paint("-" * self.WIDTH, "dim"))
 
             # while True:
             #     choice = input(
