@@ -1,7 +1,12 @@
 import json
 
 class ResponseParser:
-    """Converts the raw model message content into a Python dict."""
+    """Convert raw model message content from JSON into a Python dict.
+
+    Single Responsibility: this class only converts JSON text to Python data.
+    ResponseValidator separately checks required fields and their types, so
+    changes to the response rules do not need to change JSON parsing.
+    """
 
     def parse(self, raw: str | None) -> dict:
         """Parse the model's raw response; raise ValueError if invalid."""

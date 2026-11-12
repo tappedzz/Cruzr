@@ -3,7 +3,17 @@ Orchestrates the AI recommendation flow.
 """
 
 class RecommendationEngine:
-    """Builds a prompt, calls the LLM, and retries on invalid responses."""
+    """Coordinate the steps that produce one validated recommendation.
+
+    Single Responsibility: this class controls the order of the workflow and
+    retries invalid responses. It delegates prompt building, API calls,
+    parsing, and validation to separate objects, so each step can be changed
+    independently.
+
+    Open/Closed: the client is supplied to the constructor. A different
+    LLMClient implementation can be used without editing recommend(). The
+    default build_engine() still selects OpenRouterClient.
+    """
 
     def __init__(self, client, prompt_builder, parser, validator, max_attempts: int = 3):
         self.client = client

@@ -6,6 +6,11 @@ from schemas import AI_RESPONSE_SCHEMA, CAR_TYPES
 class ResponseValidator:
     """
     Checks that the parsed response matches AI_RESPONSE_SCHEMA.
+
+    Single Responsibility: this class checks that parsed AI data has the
+    expected fields and values. ResponseParser handles JSON conversion and
+    OpenRouterClient handles network requests, so validation rules can change
+    without changing those responsibilities.
     """
 
     def __init__(self, schema: dict = AI_RESPONSE_SCHEMA):

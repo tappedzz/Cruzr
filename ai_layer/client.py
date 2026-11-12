@@ -11,7 +11,12 @@ class InvalidAPIKeyError(LLMError):
     """Raised when the API key is invalid or missing."""
 
 class LLMClient(ABC):
-    """Minimal interface the service depends on: prompt in, raw text out."""
+    """Shared contract for language-model clients.
+
+    Liskov Substitution: any implementation must accept a prompt and return
+    raw response text (or raise LLMError), so the engine can use it without
+    knowing which provider sent the request.
+    """
 
     @abstractmethod
     def complete(self, prompt: str) -> str:
@@ -19,7 +24,16 @@ class LLMClient(ABC):
 
 
 class OpenRouterClient(LLMClient):
-    """Calls OpenRouter's chat completions API with a fallback model."""
+    """Send completion requests to OpenRouter and extract the response text.
+
+    Single Responsibility: provider communication belongs here; prompt
+    building, JSON parsing, and validating recommendation fields belong to
+    PromptBuilder, ResponseParser, and ResponseValidator.
+
+    Liskov Substitution: this implements LLMClient.complete(), so it can be
+    passed to RecommendationEngine wherever an LLMClient is expected. It is
+    currently the only concrete provider in the application.
+    """
 
     def __init__(self, config: AIConfig, session: requests.Session | None = None):
         self._config = config

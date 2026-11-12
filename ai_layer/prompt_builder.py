@@ -16,10 +16,15 @@ ASSESSMENT_INSTRUCTIONS_TEMPLATE = (
 
 
 class PromptBuilder:
-    """Assembles the full prompt from user preferences and formatted listings.
+    """Assemble a prompt from user preferences and formatted listings.
 
     Depends on a ListingFormatter for the listing block and a budget-filter
     callable so the AI layer owns no business rules.
+
+    Single Responsibility: this class turns preferences and formatted
+    listings into prompt text. ListingFormatter owns the listing representation
+    and the LLM client owns sending the prompt, so either can change without
+    changing this class's prompt assembly.
     """
 
     def __init__(self, formatter, budget_filter=None):
