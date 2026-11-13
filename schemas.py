@@ -134,6 +134,18 @@ USER_INPUT_SCHEMA = {
         "type": str,
         "max_len" : 300
     },
+    "risk_tolerance": {
+        "prompt": "What is your risk tolerance regarding car condition?",
+        "type": str,
+        "choices": {
+            'A': "Low risk tolerance (prefer cars with no known issues)",
+            'B': "Moderate risk tolerance (some minor issues are acceptable)",
+            'C': "High risk tolerance (willing to consider cars with potential issues)",
+            'D': "No preference"
+        },
+        "Values": {'A': "low", 'B': "moderate", 'C': "high", 'D': None},
+        "len": 1
+    },
 }
 
 
