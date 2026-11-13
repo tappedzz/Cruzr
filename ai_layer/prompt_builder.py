@@ -1,6 +1,6 @@
 """Build the user-facing prompt sent to the LLM."""
 
-BASE_PROMPT = "Recommend 1 to 5 cars from the available listings " \
+BASE_PROMPT = "Recommend 1 to 10 cars from the available listings " \
               "that best matches the users preferences.\n\n"
 
 ASSESSMENT_INSTRUCTIONS_TEMPLATE = (
