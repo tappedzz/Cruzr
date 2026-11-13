@@ -143,7 +143,7 @@ USER_INPUT_SCHEMA = {
             'C': "High risk tolerance (willing to consider cars with potential issues)",
             'D': "No preference"
         },
-        "Values": {'A': "low", 'B': "moderate", 'C': "high", 'D': None},
+        "values": {'A': "low", 'B': "moderate", 'C': "high", 'D': None},
         "len": 1
     },
 }
@@ -226,7 +226,7 @@ AI_RESPONSE_SCHEMA = {
     "properties": {
         "recommended": {
             "type": "array",
-            "maxItems": 5, # no. of recommended listings
+            "maxItems": 10, # candidate listings ranked by the business logic
             "items": {
                 "type": "object",
                 "properties": {
