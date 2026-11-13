@@ -73,6 +73,12 @@ CONFIDENCE_MEDIUM_MIN = 50        # below this is Low
 
 RANK_MATCH_WEIGHT = 0.6
 RANK_RISK_WEIGHT = 0.4
+RANK_WEIGHTS_BY_RISK_TOLERANCE = {
+    "low": (0.4, 0.6),
+    "moderate": (RANK_MATCH_WEIGHT, RANK_RISK_WEIGHT),
+    "high": (0.75, 0.25),
+}
+MAX_DISPLAY_RECOMMENDATIONS = 5
 REG_DATE_FORMAT = "%d %b %Y"     # '28 Jul 2020', as normalized by data_manager 
 
 # ---------------------------------------------------------------------------
@@ -406,9 +412,14 @@ def confidence_band(confidence):
         return "Medium"
     return "Low"
 
-def rank_score(match_score, risk_score, confidence):
-    match_contribution = RANK_MATCH_WEIGHT * match_score
-    risk_contribution = RANK_RISK_WEIGHT * (100 - risk_score)
+def rank_score(match_score, risk_score, confidence, user_input=None):
+    risk_tolerance = _answer_value(user_input or {}, "risk_tolerance")
+    match_weight, risk_weight = RANK_WEIGHTS_BY_RISK_TOLERANCE.get(
+        risk_tolerance,
+        (RANK_MATCH_WEIGHT, RANK_RISK_WEIGHT),
+    )
+    match_contribution = match_weight * match_score
+    risk_contribution = risk_weight * (100 - risk_score)
     confidence_multiplier = 0.5 + 0.5 * confidence / 100
 
     base = match_contribution + risk_contribution
@@ -431,7 +442,7 @@ def score(record, user_input=None, today=None):
     match = match_preferences(record, user_input)
     risk_score, _, _ = calculate_risk(record, today)
     confidence, _ = calculate_confidence(record)
-    final, _ = rank_score(match["match_score"], risk_score, confidence)
+    final, _ = rank_score(match["match_score"], risk_score, confidence, user_input)
     return final
 
 FLAG_TAGS = {
@@ -699,7 +710,8 @@ def evaluate(record, user_input, today=None):
     rank, rank_breakdown = rank_score(
         match["match_score"],
         risk_score,
-        confidence
+        confidence,
+        user_input
     )
 
     evaluation = {
@@ -763,6 +775,7 @@ def evaluate_recommendations(ai_response, listings, user_input, today=None):
         results.append(evaluation)
 
     results.sort(key=lambda e: -e["rank_score"])
+    results = results[:MAX_DISPLAY_RECOMMENDATIONS]
 
     for rank, result in enumerate(results, 1):
         result["rank"] = rank
