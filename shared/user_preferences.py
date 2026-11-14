@@ -52,6 +52,11 @@ class UserPreferences:
         return types or None
 
     @property
+    def risk_tolerance(self) -> str:
+        """'low', 'moderate' or 'high'; None for no preference."""
+        return self.__answer_value("risk_tolerance")
+
+    @property
     def brand(self) -> str:
         brand = self.__answers.get("brand")
         return brand.lower() if brand else None

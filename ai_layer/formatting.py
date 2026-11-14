@@ -1,3 +1,6 @@
+from logic_layer.match.budget_check import BudgetCheck
+from shared.car_listing import CarListing
+
 DEFAULT_PROMPT_LISTING_FIELDS = [
     "id", "platform", "title", "make", "model", "car_type", "price",
     "mileage_km", "reg_date", "coe_left_months",
@@ -50,5 +53,5 @@ class ListingFormatter:
 
     @staticmethod
     def _filter_over_budget(listings: list[dict], budget: float | None) -> list[dict]:
-        import logic_manager as logic
-        return logic.filter_over_budget(listings, budget)
+        kept = BudgetCheck.filter_over_budget([CarListing(l) for l in listings], budget)
+        return [listing.to_dict() for listing in kept]
