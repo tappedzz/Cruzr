@@ -1,6 +1,6 @@
 """
 Record shapes passed between the four modules.
-io_manager -> ai_manager -> logic_manager -> data_manager
+io_layer -> ai_layer -> logic_layer -> data_layer
 each will pass data as a dict. 
 
 Define the boundary so we know what each module expects from another
@@ -205,7 +205,7 @@ PLATFORM_FIELD_MAP = {
 
 CAR_TYPES = [value.lower() for value in USER_INPUT_SCHEMA["car_type"]["choices"].values()]
 
-# Facts the AI extracts about each recommended listing for logic_manager's
+# Facts the AI extracts about each recommended listing for logic_layer's
 # business rules (risk scoring, seat penalties, car-type matching).
 # null = the listing does not say. Only use false / "none" when the listing
 # explicitly states it (e.g. "accident-free" -> false).
