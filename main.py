@@ -1,4 +1,3 @@
-import logic_manager as logic
 from ai_layer.client import InvalidAPIKeyError, LLMError
 from ai_layer import build_engine
 from io_layer.questions import QuestionFactory
@@ -7,6 +6,8 @@ from io_layer.output_display import OutputDisplay
 from data_layer.datastore import JsonStore
 from data_layer.listing_repository import ListingRepository
 import schemas
+from logic_layer.listing_evaluator import ListingEvaluator
+from shared.user_preferences import UserPreferences
 
 def main():
     ai_engine = build_engine()
@@ -20,6 +21,7 @@ def main():
             car_types=schemas.CAR_TYPES,
         )
     output = OutputDisplay()
+    evaluator = ListingEvaluator()
     questions = factory.build_all(schemas.USER_INPUT_SCHEMA)
     inputhandler = InputHandler(OutputDisplay(), questions)
 
@@ -62,11 +64,12 @@ def main():
             ))
             continue
 
-        results = logic.evaluate_recommendations(
+        evaluations = evaluator.evaluate_recommendations(
             ai_response,
             listings.load_listings(),
-            user_input
+            UserPreferences(user_input)
         )
+        results = [evaluation.to_dict() for evaluation in evaluations]
 
         data.save(results, data.DATA_FILE)
         choice = inputhandler.recommendation_menu(results)

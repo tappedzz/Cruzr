@@ -22,7 +22,7 @@ jobs:
           pip install -r requirements.txt pytest
 
       - name: Run tests
-        run: pytest test_logic_manager.py -v
+        run: pytest test_logic_manager.py test_logic_layer.py -v
 
   docker-build:
     runs-on: ubuntu-latest
