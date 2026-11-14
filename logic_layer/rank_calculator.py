@@ -14,7 +14,7 @@ class RankCalculator:
         "high": (0.75, 0.25),
     }
 
-    def rank(self, match_score: float, risk_score: int, confidence: int,
+    def rank(self, match_score: float, risk_score: float, confidence: int,
              risk_tolerance: str = None) -> RankResult:
         match_weight, risk_weight = self.WEIGHTS_BY_RISK_TOLERANCE.get(
             risk_tolerance, (self.MATCH_WEIGHT, self.RISK_WEIGHT)

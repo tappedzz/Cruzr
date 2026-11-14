@@ -18,6 +18,10 @@ import pytest
 import logic_manager as logic   # Phase 1 code, only used to compare results
 from logic_layer.match.budget_check import BudgetCheck
 from logic_layer.rank_calculator import RankCalculator
+from logic_layer.confidence_calculator import ConfidenceCalculator
+from logic_layer.evaluation import Evaluation
+from logic_layer.insurance.insurance_advisor import InsuranceAdvisor
+from logic_layer.warning_builder import WarningBuilder
 from logic_layer.match.penalty_result import PenaltyResult
 from logic_layer.match.preference_check import PreferenceCheck
 from logic_layer.match.preference_matcher import PreferenceMatcher
@@ -309,4 +313,52 @@ def test_low_risk_tolerance_prefers_the_safer_car():
     assert low[1] > low[0]     # cautious user: safe car ranks higher
     assert high[0] > high[1]   # risk-tolerant user: better fit ranks higher
 
-    
+
+
+# ---------------------------------------------------------------------------
+# Step 3 additions: Evaluation outputs the same flat dict as Phase 1
+# ---------------------------------------------------------------------------
+
+def build_evaluation(record, answers, ai_reason, position):
+    """Assemble one Evaluation by hand from the new classes."""
+    listing = CarListing(record)
+    prefs = UserPreferences(answers)
+    match = PreferenceMatcher().match(listing, prefs)
+    risk = RiskAssessor().assess(listing, TODAY)
+    confidence = ConfidenceCalculator().calculate(listing.to_dict())
+    rank_result = RankCalculator().rank(match.score, risk.score, confidence.score,
+                                        prefs.risk_tolerance)
+    insurance = InsuranceAdvisor().recommend(listing)
+    warnings = WarningBuilder().build(match, risk, confidence)
+    evaluation = Evaluation(listing, match, risk, confidence, rank_result,
+                            insurance, warnings, ai_reason)
+    evaluation.set_position(position)
+    return evaluation
+
+
+@pytest.mark.parametrize("tolerance", ["A", "B", "C", None])
+@pytest.mark.parametrize("user_name", USERS)
+@pytest.mark.parametrize("listing_name", LISTINGS)
+def test_evaluation_dict_same_as_phase1(listing_name, user_name, tolerance):
+    record = LISTINGS[listing_name]
+    answers = dict(USERS[user_name])
+    if tolerance:
+        answers["risk_tolerance"] = tolerance
+
+    old = logic.evaluate(record, answers, TODAY)
+    old["insurance"] = logic.recommend_insurance(record)
+    old["insurance"]["reason"] = [reason.replace(" You would bear the cost of damage to your own car.", "")
+                                  for reason in old["insurance"]["reason"]]
+    old["listing"] = dict(record)
+    old["ai_reason"] = "Good match"
+    old["rank"] = 1
+
+    new = build_evaluation(record, answers, "Good match", 1).to_dict()
+    assert new == old
+
+
+def test_evaluation_keeps_its_parts_private():
+    evaluation = build_evaluation(LISTINGS["clean"], USERS["typical"], "Good match", 1)
+    for name in ["listing", "match", "risk", "confidence", "rank_result", "position"]:
+        assert not hasattr(evaluation, name)
+    assert evaluation.rank_score == evaluation.to_dict()["rank_score"]
