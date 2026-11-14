@@ -17,6 +17,7 @@ import pytest
 
 import logic_manager as logic   # Phase 1 code, only used to compare results
 from logic_layer.match.budget_check import BudgetCheck
+from logic_layer.rank_calculator import RankCalculator
 from logic_layer.match.penalty_result import PenaltyResult
 from logic_layer.match.preference_check import PreferenceCheck
 from logic_layer.match.preference_matcher import PreferenceMatcher
@@ -278,5 +279,34 @@ def test_risk_tolerance_same_as_phase1(answer):
     answers = {} if answer is None else {"risk_tolerance": answer}
     expected = logic._answer_value(answers, "risk_tolerance")
     assert UserPreferences(answers).risk_tolerance == expected
+
+
+
+# ---------------------------------------------------------------------------
+# Step 2 additions: RankCalculator with risk tolerance
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("tolerance_answer", ["A", "B", "C", "D", None])
+@pytest.mark.parametrize("match_score, risk_score, confidence", [
+    (100, 0, 100), (85.0, 22.5, 90), (62.5, 70, 45), (0, 100, 0), (91.3, 37.5, 75),
+])
+def test_rank_same_as_phase1(tolerance_answer, match_score, risk_score, confidence):
+    answers = {} if tolerance_answer is None else {"risk_tolerance": tolerance_answer}
+    old_final, old_breakdown = logic.rank_score(match_score, risk_score, confidence, answers)
+    new = RankCalculator().rank(match_score, risk_score, confidence,
+                                UserPreferences(answers).risk_tolerance)
+    assert new.final_score == old_final
+    assert new.to_dict() == old_breakdown
+
+
+def test_low_risk_tolerance_prefers_the_safer_car():
+    """Same two cars, opposite winners depending on the user's risk tolerance."""
+    ranker = RankCalculator()
+    good_fit_risky = (95, 60, 100)    # match, risk, confidence
+    poor_fit_safe = (70, 5, 100)
+    low = [ranker.rank(*car, "low").final_score for car in (good_fit_risky, poor_fit_safe)]
+    high = [ranker.rank(*car, "high").final_score for car in (good_fit_risky, poor_fit_safe)]
+    assert low[1] > low[0]     # cautious user: safe car ranks higher
+    assert high[0] > high[1]   # risk-tolerant user: better fit ranks higher
 
     

@@ -6,9 +6,21 @@ class RankCalculator:
     MATCH_WEIGHT = 0.6
     RISK_WEIGHT = 0.4
 
-    def rank(self, match_score: float, risk_score: int, confidence: int) -> RankResult:
-        match_contribution = self.MATCH_WEIGHT * match_score
-        risk_contribution = self.RISK_WEIGHT * (100 - risk_score)
+    # (match weight, risk weight) for each answer to the risk tolerance question.
+    # A low tolerance puts more weight on safety, a high tolerance on fit.
+    WEIGHTS_BY_RISK_TOLERANCE = {
+        "low": (0.4, 0.6),
+        "moderate": (MATCH_WEIGHT, RISK_WEIGHT),
+        "high": (0.75, 0.25),
+    }
+
+    def rank(self, match_score: float, risk_score: int, confidence: int,
+             risk_tolerance: str = None) -> RankResult:
+        match_weight, risk_weight = self.WEIGHTS_BY_RISK_TOLERANCE.get(
+            risk_tolerance, (self.MATCH_WEIGHT, self.RISK_WEIGHT)
+        )
+        match_contribution = match_weight * match_score
+        risk_contribution = risk_weight * (100 - risk_score)
         confidence_multiplier = 0.5 + 0.5 * confidence / 100
 
         base_score = match_contribution + risk_contribution
