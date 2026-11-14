@@ -22,6 +22,7 @@ from logic_layer.confidence_calculator import ConfidenceCalculator
 from logic_layer.evaluation import Evaluation
 from logic_layer.insurance.insurance_advisor import InsuranceAdvisor
 from logic_layer.warning_builder import WarningBuilder
+from logic_layer.listing_evaluator import ListingEvaluator
 from logic_layer.match.penalty_result import PenaltyResult
 from logic_layer.match.preference_check import PreferenceCheck
 from logic_layer.match.preference_matcher import PreferenceMatcher
@@ -362,3 +363,80 @@ def test_evaluation_keeps_its_parts_private():
     for name in ["listing", "match", "risk", "confidence", "rank_result", "position"]:
         assert not hasattr(evaluation, name)
     assert evaluation.rank_score == evaluation.to_dict()["rank_score"]
+
+
+
+# ---------------------------------------------------------------------------
+# Step 4 additions: ListingEvaluator (the whole pipeline)
+# ---------------------------------------------------------------------------
+
+def ai_pick(listing_id, reason, **assessment):
+    """One item of the AI's 'recommended' list."""
+    item = {"platform": "sgcarmart", "id": listing_id, "reason": reason,
+            "accident_history": None, "service_records": None, "num_owners": None,
+            "car_type": None, "seats": None}
+    item.update(assessment)
+    return item
+
+
+AI_RESPONSE = {"recommended": [
+    ai_pick("a1", "Clean, well-kept sedan"),
+    ai_pick("b2", "Cheap but needs work"),
+    ai_pick("c3", "Family MPV", accident_history=False, service_records="partial",
+            num_owners=2, car_type="mpv", seats=7),          # AI fills the gaps
+    ai_pick("d4", "Efficient hybrid"),
+    ai_pick("e5", "Roomy electric SUV"),
+    ai_pick("f6", "Nearly new"),
+    ai_pick("not-a-real-id", "The AI made this one up"),    # must be skipped
+]}
+
+
+def phase1_results(answers):
+    old = logic.evaluate_recommendations(AI_RESPONSE, list(LISTINGS.values()), answers, TODAY)
+    for result in old:   # TT shortened this insurance message on purpose
+        result["insurance"]["reason"] = [
+            reason.replace(" You would bear the cost of damage to your own car.", "")
+            for reason in result["insurance"]["reason"]]
+    return old
+
+
+def new_results(answers):
+    evaluations = ListingEvaluator().evaluate_recommendations(
+        AI_RESPONSE, list(LISTINGS.values()), UserPreferences(answers), TODAY)
+    return [evaluation.to_dict() for evaluation in evaluations]
+
+
+@pytest.mark.parametrize("tolerance", ["A", "B", "C", None])
+@pytest.mark.parametrize("user_name", USERS)
+def test_whole_pipeline_same_as_phase1(user_name, tolerance):
+    answers = dict(USERS[user_name])
+    if tolerance:
+        answers["risk_tolerance"] = tolerance
+    assert new_results(answers) == phase1_results(answers)
+
+
+def test_only_top_five_are_kept_and_numbered():
+    results = new_results(USERS["typical"])
+    assert len(results) == ListingEvaluator.MAX_RESULTS == 5
+    assert [r["rank"] for r in results] == [1, 2, 3, 4, 5]
+    scores = [r["rank_score"] for r in results]
+    assert scores == sorted(scores, reverse=True)       # best first
+    assert all(r["id"] != "not-a-real-id" for r in results)
+
+
+def test_ai_assessment_fills_missing_listing_data():
+    evaluations = ListingEvaluator().evaluate_recommendations(
+        {"recommended": [AI_RESPONSE["recommended"][2]]},   # just the "c3" pick
+        list(LISTINGS.values()), UserPreferences({}), TODAY)
+    listing = evaluations[0].to_dict()["listing"]
+    assert listing["seats"] == 7 and listing["car_type"] == "mpv"
+    assert listing["id"] == "c3"                              # id never overwritten
+
+
+def test_evaluator_builds_its_own_parts():
+    """Composition: no parts are passed in; ListingEvaluator creates and owns them."""
+    evaluator = ListingEvaluator()
+    for part in ["matcher", "risk_assessor", "confidence", "ranker", "insurance", "warnings"]:
+        assert not hasattr(evaluator, part)   # private, not reachable from outside
+    with pytest.raises(TypeError):
+        ListingEvaluator(PreferenceMatcher())  # it doesn't accept parts
