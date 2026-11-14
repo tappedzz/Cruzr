@@ -1,11 +1,10 @@
 """
-Tests for the OOP match score and risk score classes (logic_layer/ + shared/).
+Tests for the logic layer (logic_layer/ + shared/).
 
-Part 1 proves the refactor didn't change behaviour: every new class is run on
-the same inputs as the Phase 1 functions in logic_manager.py and must give
-exactly the same output.
-Part 2 tests the OOP design itself (abstract classes, interface, polymorphism,
-Open/Closed, Liskov substitution, encapsulation).
+Part 1 checks the business rules against fixed expected values. These values
+were first proven identical to the Phase 1 procedural code (logic_manager.py)
+before that file was deleted, so they also guard against behaviour changes.
+Part 2 tests the OOP design itself.
 
 Run:  python -m pytest test_logic_layer.py -v
 No network or API key needed.
@@ -15,22 +14,21 @@ from datetime import date
 
 import pytest
 
-import logic_manager as logic   # Phase 1 code, only used to compare results
-from logic_layer.match.budget_check import BudgetCheck
-from logic_layer.rank_calculator import RankCalculator
 from logic_layer.confidence_calculator import ConfidenceCalculator
 from logic_layer.evaluation import Evaluation
 from logic_layer.insurance.insurance_advisor import InsuranceAdvisor
-from logic_layer.warning_builder import WarningBuilder
 from logic_layer.listing_evaluator import ListingEvaluator
+from logic_layer.match.budget_check import BudgetCheck
 from logic_layer.match.penalty_result import PenaltyResult
 from logic_layer.match.preference_check import PreferenceCheck
 from logic_layer.match.preference_matcher import PreferenceMatcher
+from logic_layer.rank_calculator import RankCalculator
 from logic_layer.risk.risk_assessment import RiskAssessment
 from logic_layer.risk.risk_assessor import RiskAssessor
 from logic_layer.risk.risk_factor import RiskFactor
 from logic_layer.risk.risk_item import RiskItem
 from logic_layer.serialisable import Serialisable
+from logic_layer.warning_builder import WarningBuilder
 from shared.car_listing import CarListing
 from shared.user_preferences import UserPreferences
 
@@ -109,62 +107,313 @@ def risk_new(record):
     return RiskAssessor().assess(CarListing(record), TODAY)
 
 
-# ---------------------------------------------------------------------------
-# Part 1: same results as Phase 1
-# ---------------------------------------------------------------------------
-
-@pytest.mark.parametrize("listing_name", LISTINGS)
-@pytest.mark.parametrize("user_name", USERS)
-def test_match_score_same_as_phase1(listing_name, user_name):
-    record, answers = LISTINGS[listing_name], USERS[user_name]
-    old = logic.match_preferences(record, answers)
-    new = match_new(record, answers).to_dict()
-    assert new == old
-
-
-@pytest.mark.parametrize("listing_name", LISTINGS)
-def test_risk_score_same_as_phase1(listing_name):
-    record = LISTINGS[listing_name]
-    old_score, old_reasons, old_breakdown = logic.calculate_risk(record, today=TODAY)
-    new = risk_new(record).to_dict()
-    assert new["risk_score"] == old_score
-    assert new["risk_reasons"] == old_reasons
-    assert new["risk_breakdown"] == old_breakdown
-    assert new["risk_category"] == logic.classify_risk(old_score)
+def build_evaluation(record, answers, ai_reason, position):
+    """Assemble one Evaluation by hand from the individual classes."""
+    listing = CarListing(record)
+    prefs = UserPreferences(answers)
+    match = PreferenceMatcher().match(listing, prefs)
+    risk = RiskAssessor().assess(listing, TODAY)
+    confidence = ConfidenceCalculator().calculate(listing.to_dict())
+    rank_result = RankCalculator().rank(match.score, risk.score, confidence.score,
+                                        prefs.risk_tolerance)
+    insurance = InsuranceAdvisor().recommend(listing)
+    warnings = WarningBuilder().build(match, risk, confidence)
+    evaluation = Evaluation(listing, match, risk, confidence, rank_result,
+                            insurance, warnings, ai_reason)
+    evaluation.set_position(position)
+    return evaluation
 
 
-@pytest.mark.parametrize("score", [0, 29, 30, 59, 60, 100])
-def test_risk_category_boundaries_same_as_phase1(score):
-    assessment = RiskAssessment([RiskItem("Test", score, "test", False)])
-    assert assessment.category == logic.classify_risk(score)
+def ai_pick(listing_id, reason, **assessment):
+    """One item of the AI's 'recommended' list."""
+    item = {"platform": "sgcarmart", "id": listing_id, "reason": reason,
+            "accident_history": None, "service_records": None, "num_owners": None,
+            "car_type": None, "seats": None}
+    item.update(assessment)
+    return item
 
 
-@pytest.mark.parametrize("budget", [None, 0, 40_000.0, 50_000.0, 100_000.0])
-def test_filter_over_budget_same_as_phase1(budget):
-    records = list(LISTINGS.values())
-    old_ids = [r["id"] for r in logic.filter_over_budget(records, budget)]
-    new_ids = [l.id for l in BudgetCheck.filter_over_budget([CarListing(r) for r in records], budget)]
-    assert new_ids == old_ids
+AI_RESPONSE = {"recommended": [
+    ai_pick("a1", "Clean, well-kept sedan"),
+    ai_pick("b2", "Cheap but needs work"),
+    ai_pick("c3", "Family MPV", accident_history=False, service_records="partial",
+            num_owners=2, car_type="mpv", seats=7),          # AI fills the gaps
+    ai_pick("d4", "Efficient hybrid"),
+    ai_pick("e5", "Roomy electric SUV"),
+    ai_pick("f6", "Nearly new"),
+    ai_pick("not-a-real-id", "The AI made this one up"),    # must be skipped
+]}
 
 
-def test_merge_assessment_same_as_phase1():
-    listing = LISTINGS["missing_data"]
+def new_results(answers):
+    evaluations = ListingEvaluator().evaluate_recommendations(
+        AI_RESPONSE, list(LISTINGS.values()), UserPreferences(answers), TODAY)
+    return [evaluation.to_dict() for evaluation in evaluations]
+
+
+# ===========================================================================
+# Part 1: business rules (fixed expected values)
+# ===========================================================================
+
+# ---- match score ----------------------------------------------------------
+
+@pytest.mark.parametrize("listing_name, user_name, score, band", [
+    ("clean", "no_preferences", 100.0, "Strong match"),
+    ("clean", "typical", 95.0, "Strong match"),           # only the fuel type differs
+    ("clean", "text_answers", 70.0, "Partial match"),
+    ("clean", "everything_wrong", 0.0, "Weak match"),
+    ("risky", "typical", 12.3, "Weak match"),
+    ("risky", "text_answers", 65.0, "Partial match"),
+    ("missing_data", "no_preferences", 100.0, "Strong match"),
+    ("missing_data", "typical", 80.0, "Partial match"),    # 8 unknown fields, capped at -15
+    ("carousell_style", "typical", 66.0, "Partial match"),
+    ("medium_mileage", "text_answers", 60.0, "Weak match"),
+    ("brand_new", "typical", 55.0, "Weak match"),
+])
+def test_match_score_and_band(listing_name, user_name, score, band):
+    match = match_new(LISTINGS[listing_name], USERS[user_name])
+    assert match.score == score
+    assert match.band == band
+
+
+def test_every_mismatch_is_penalised_with_a_reason():
+    match = match_new(LISTINGS["risky"], USERS["everything_wrong"])
+    penalties = {line["factor"]: line["penalty"] for line in match.to_dict()["match_breakdown"]}
+    assert penalties == {"Budget": 0, "Coe": 20, "Mileage": 15, "Year": 10, "Transmission": 0,
+                         "Car Type": 10, "Fuel Type": 5, "Brand": 5, "Seats": 20}
+    assert match.flags == [
+        "COE 6.2 years short of your 7-year minimum",
+        "Mileage 400,000 km is 1900% above your 20,000 km maximum",
+        "Registered 2012, 10 years older than your 2022 minimum",
+        "Car type is coupe, you want suv",
+        "Fuel type is diesel, you prefer electric",
+        "Brand is bmw, you prefer ferrari",
+        "Only 4 seats, you need 8",
+    ]
+
+
+def test_budget_penalty_and_label():
+    match = match_new(LISTINGS["medium_mileage"], USERS["text_answers"])
+    assert "Well above budget by 25.0% (S$15,000)" in match.flags
+
+
+def test_unknown_fields_lower_match_without_direct_penalty():
+    match = match_new({}, USERS["typical"])   # listing states nothing, user wants everything
+    breakdown = match.to_dict()["match_breakdown"]
+    unknown_lines = [line for line in breakdown if line["unknown"]]
+    assert len(unknown_lines) == 9
+    assert all(line["penalty"] == 0 for line in unknown_lines)
+    assert all(line["unknown_penalty"] == PenaltyResult.UNKNOWN_PENALTY for line in unknown_lines)
+    assert match.score == 100 - PreferenceMatcher.UNKNOWN_PENALTY_MAX   # capped at 15
+
+
+# ---- risk score -----------------------------------------------------------
+
+@pytest.mark.parametrize("listing_name, score, category, points", [
+    ("clean", 9, "Low", {"Accident history": 0, "Service records": 0, "Mileage": 0,
+                         "Previous owners": 0, "Car age": 9}),
+    ("risky", 100, "High", {"Accident history": 35, "Service records": 20, "Mileage": 20,
+                            "Previous owners": 10, "Car age": 15}),     # 105, capped at 100
+    ("missing_data", 32.5, "Medium", {"Accident history": 0, "Service records": 10.0,
+                                      "Mileage": 10.0, "Previous owners": 5.0, "Car age": 7.5}),
+    ("carousell_style", 20.5, "Low", {"Accident history": 0, "Service records": 7, "Mileage": 0,
+                                      "Previous owners": 0, "Car age": 13.5}),
+    ("medium_mileage", 44.0, "Medium", {"Accident history": 0, "Service records": 10.0,
+                                        "Mileage": 15, "Previous owners": 10, "Car age": 9}),
+    ("brand_new", 0, "Low", {"Accident history": 0, "Service records": 0, "Mileage": 0,
+                             "Previous owners": 0, "Car age": 0}),
+])
+def test_risk_score_and_breakdown(listing_name, score, category, points):
+    risk = risk_new(LISTINGS[listing_name])
+    assert risk.score == score
+    assert risk.category == category
+    assert {item["factor"]: item["points"] for item in risk.to_dict()["risk_breakdown"]} == points
+
+
+def test_risk_reasons_explain_each_point():
+    assert risk_new(LISTINGS["risky"]).reasons == [
+        "Accident history (+35)",
+        "No servicing records (+20)",
+        "Very high mileage, about 26,931 km per year (+20)",
+        "4 previous owners (+10)",
+        "Car is 14 years old (+15)",
+    ]
+
+
+@pytest.mark.parametrize("score, category", [
+    (0, "Low"), (29, "Low"), (30, "Medium"), (59, "Medium"), (60, "High"), (100, "High"),
+])
+def test_risk_category_boundaries(score, category):
+    assert RiskAssessment([RiskItem("Test", score, "test", False)]).category == category
+
+
+# ---- budget filter (before the AI call) -----------------------------------
+
+@pytest.mark.parametrize("budget, kept_ids", [
+    (None, ["a1", "b2", "c3", "d4", "e5", "f6"]),        # no budget: keep everything
+    (0, ["a1", "b2", "c3", "d4", "e5", "f6"]),
+    (40_000.0, ["a1", "b2", "c3"]),                       # c3 has no price, so it's kept
+    (50_000.0, ["a1", "b2", "c3", "d4"]),                 # up to 25% over is allowed
+    (100_000.0, ["a1", "b2", "c3", "d4", "e5"]),
+])
+def test_filter_over_budget(budget, kept_ids):
+    listings = [CarListing(record) for record in LISTINGS.values()]
+    assert [listing.id for listing in BudgetCheck.filter_over_budget(listings, budget)] == kept_ids
+
+
+# ---- shared data classes --------------------------------------------------
+
+def test_car_listing_is_serialisable_and_returns_a_copy():
+    record = LISTINGS["clean"]
+    listing = CarListing(record)
+    assert isinstance(listing, Serialisable)
+    data = listing.to_dict()
+    assert data == record
+    data["price"] = 1                         # changing the copy...
+    assert listing.price == record["price"]   # ...doesn't change the listing
+
+
+def test_merge_assessment_fills_gaps_only():
     assessment = {"id": "ignored", "platform": "carousell", "accident_history": False,
                   "service_records": "partial", "num_owners": 3, "car_type": "mpv",
                   "seats": 7, "reason": "Good family car"}
-    old = logic.merge_assessment(listing, assessment)
-    new = CarListing(listing).merge_assessment(assessment)
-    assert new.id == old["id"] == "c3"            # id is never overwritten
-    assert new.seats == old["seats"] == 7
-    assert new.car_type == old["car_type"]
-    assert new.owners == 3                         # falls back to the AI's num_owners
-    assert new.service_records == old["service_records"]
-    assert new.accident_history is old["accident_history"]
+    merged = CarListing(LISTINGS["missing_data"]).merge_assessment(assessment)
+    assert merged.to_dict() == {
+        "platform": "carousell", "id": "c3",      # id is never overwritten
+        "price": None, "make": "Honda", "model": "Freed",
+        "accident_history": False, "service_records": "partial", "num_owners": 3,
+        "car_type": "mpv", "seats": 7, "reason": "Good family car",
+    }
+    assert merged.owners == 3                     # falls back to the AI's num_owners
 
 
-# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("listing_name", LISTINGS)
+def test_coe_left_months(listing_name):
+    record = LISTINGS[listing_name]
+    assert CarListing(record).coe_left_months == record.get("coe_left_months")
+
+
+@pytest.mark.parametrize("answer, expected", [
+    ("A", "low"), ("B", "moderate"), ("C", "high"), ("D", None), (None, None), ("", None),
+    ("Low risk tolerance (prefer cars with no known issues)", "low"),
+    ("High risk tolerance (willing to consider cars with potential issues)", "high"),
+])
+def test_risk_tolerance(answer, expected):
+    answers = {} if answer is None else {"risk_tolerance": answer}
+    assert UserPreferences(answers).risk_tolerance == expected
+
+
+# ---- rank score -----------------------------------------------------------
+
+@pytest.mark.parametrize("risk_tolerance, expected", [
+    ("low", {"match_contribution": 34.0, "risk_contribution": 46.5, "base_score": 80.5,
+             "confidence_multiplier": 0.95, "final_score": 76.5}),
+    ("moderate", {"match_contribution": 51.0, "risk_contribution": 31.0, "base_score": 82.0,
+                  "confidence_multiplier": 0.95, "final_score": 77.9}),
+    ("high", {"match_contribution": 63.8, "risk_contribution": 19.4, "base_score": 83.1,
+              "confidence_multiplier": 0.95, "final_score": 79.0}),
+    (None, {"match_contribution": 51.0, "risk_contribution": 31.0, "base_score": 82.0,
+            "confidence_multiplier": 0.95, "final_score": 77.9}),   # same as moderate
+])
+def test_rank_weights_follow_risk_tolerance(risk_tolerance, expected):
+    # match 85, risk 22.5, confidence 90
+    assert RankCalculator().rank(85.0, 22.5, 90, risk_tolerance).to_dict() == expected
+
+
+def test_low_risk_tolerance_prefers_the_safer_car():
+    """Same two cars, opposite winners depending on the user's risk tolerance."""
+    ranker = RankCalculator()
+    good_fit_risky = (95, 60, 100)    # match, risk, confidence
+    poor_fit_safe = (70, 5, 100)
+    low = [ranker.rank(*car, "low").final_score for car in (good_fit_risky, poor_fit_safe)]
+    high = [ranker.rank(*car, "high").final_score for car in (good_fit_risky, poor_fit_safe)]
+    assert low[1] > low[0]     # cautious user: safe car ranks higher
+    assert high[0] > high[1]   # risk-tolerant user: better fit ranks higher
+
+
+# ---- one full evaluation --------------------------------------------------
+
+@pytest.mark.parametrize("listing_name, coverage, confidence, risk_label, warnings", [
+    ("clean", "third_party_fire_theft", 100, "Low risk, high confidence",
+     ["Car is 6 years old (+9)"]),
+    ("risky", "third_party_only", 100, "High risk, high confidence",
+     ["Accident history (+35)", "No servicing records (+20)",
+      "Very high mileage, about 26,931 km per year (+20)", "4 previous owners (+10)",
+      "Car is 14 years old (+15)"]),
+    ("missing_data", None, 0, "Medium risk, low confidence",
+     ["Service records not stated (+10.0)", "Mileage not stated (+10.0)",
+      "Owner count not stated (+5.0)", "Registration date not stated (+7.5)",
+      "Low confidence: key data missing"]),
+    ("carousell_style", "third_party_fire_theft", 85, "Low risk, high confidence",
+     ["Only partial servicing records (+7)", "Car is 9 years old (+13.5)"]),
+    ("medium_mileage", "third_party_fire_theft", 85, "Medium risk, high confidence",
+     ["Service records not stated (+10.0)",
+      "Above-average mileage, about 16,052 km per year (+15)",
+      "3 previous owners (+10)", "Car is 6 years old (+9)"]),
+    ("brand_new", "comprehensive", 100, "Low risk, high confidence", []),
+])
+def test_evaluation_summary(listing_name, coverage, confidence, risk_label, warnings):
+    result = build_evaluation(LISTINGS[listing_name], {}, "Good match", 1).to_dict()
+    assert result["insurance"]["recommended_coverage"] == coverage
+    assert result["confidence"] == confidence
+    assert result["risk_label"] == risk_label
+    assert result["warnings"] == warnings
+
+
+def test_evaluation_dict_has_every_key_io_reads():
+    result = build_evaluation(LISTINGS["clean"], USERS["typical"], "Good match", 1).to_dict()
+    assert set(result) == {
+        "platform", "id", "title", "url", "price",
+        "match_score", "match_band", "match_flags", "match_breakdown",
+        "risk_score", "risk_category", "risk_reasons", "risk_breakdown",
+        "confidence", "confidence_band", "confidence_breakdown",
+        "risk_label", "warnings", "rank_score", "rank_breakdown", "route",
+        "insurance", "listing", "ai_reason", "rank",
+    }
+    assert set(result["insurance"]) == {"recommended_coverage", "reason", "alternatives",
+                                        "premium_estimate_sgd", "premium_status"}
+    assert result["rank"] == 1 and result["ai_reason"] == "Good match"
+    assert result["route"] == result["match_band"] == "Strong match"
+
+
+# ---- whole pipeline -------------------------------------------------------
+
+@pytest.mark.parametrize("user_name, tolerance, expected", [
+    ("typical", None, [("a1", 93.4), ("f6", 73.0), ("d4", 66.0), ("c3", 57.8), ("e5", 42.9)]),
+    ("typical", "A", [("a1", 92.6), ("f6", 82.0), ("d4", 68.5), ("c3", 58.6), ("e5", 45.9)]),
+    ("typical", "C", [("a1", 94.0), ("f6", 66.2), ("d4", 64.2), ("c3", 57.1), ("e5", 40.7)]),
+    ("no_preferences", None, [("f6", 100.0), ("a1", 96.4), ("d4", 84.9), ("e5", 76.2), ("c3", 72.2)]),
+    ("no_preferences", "A", [("f6", 100.0), ("a1", 94.6), ("d4", 81.1), ("c3", 68.2), ("e5", 68.1)]),
+    ("no_preferences", "C", [("f6", 100.0), ("a1", 97.8), ("d4", 87.8), ("e5", 82.3), ("c3", 75.1)]),
+])
+def test_pipeline_ranking(user_name, tolerance, expected):
+    answers = dict(USERS[user_name])
+    if tolerance:
+        answers["risk_tolerance"] = tolerance
+    assert [(r["id"], r["rank_score"]) for r in new_results(answers)] == expected
+
+
+def test_only_top_five_are_kept_and_numbered():
+    results = new_results(USERS["typical"])
+    assert len(results) == ListingEvaluator.MAX_RESULTS == 5
+    assert [r["rank"] for r in results] == [1, 2, 3, 4, 5]
+    scores = [r["rank_score"] for r in results]
+    assert scores == sorted(scores, reverse=True)       # best first
+    assert all(r["id"] != "not-a-real-id" for r in results)
+
+
+def test_ai_assessment_fills_missing_listing_data():
+    evaluations = ListingEvaluator().evaluate_recommendations(
+        {"recommended": [AI_RESPONSE["recommended"][2]]},   # just the "c3" pick
+        list(LISTINGS.values()), UserPreferences({}), TODAY)
+    listing = evaluations[0].to_dict()["listing"]
+    assert listing["seats"] == 7 and listing["car_type"] == "mpv"
+    assert listing["id"] == "c3"                              # id never overwritten
+
+
+# ===========================================================================
 # Part 2: OOP design
-# ---------------------------------------------------------------------------
+# ===========================================================================
 
 @pytest.mark.parametrize("create", [
     lambda: PreferenceCheck("x", "y"),
@@ -210,16 +459,6 @@ def test_every_risk_factor_handles_missing_data():
         assert isinstance(factor.assess(CarListing({}), TODAY), RiskItem)
 
 
-def test_unknown_fields_lower_match_without_direct_penalty():
-    match = match_new({}, USERS["typical"])   # listing states nothing, user wants everything
-    breakdown = match.to_dict()["match_breakdown"]
-    unknown_lines = [line for line in breakdown if line["unknown"]]
-    assert len(unknown_lines) == 9
-    assert all(line["penalty"] == 0 for line in unknown_lines)
-    assert all(line["unknown_penalty"] == PenaltyResult.UNKNOWN_PENALTY for line in unknown_lines)
-    assert match.score == 100 - PreferenceMatcher.UNKNOWN_PENALTY_MAX   # capped at 15
-
-
 class FloodDamageRisk(RiskFactor):
     """A brand-new rule, used to show Open/Closed."""
 
@@ -244,193 +483,11 @@ def test_matcher_uses_only_the_checks_it_is_given():
     assert [line["factor"] for line in result.to_dict()["match_breakdown"]] == ["Budget"]
 
 
-
-# ---------------------------------------------------------------------------
-# Step 1 additions: CarListing.to_dict / coe_left_months, UserPreferences.risk_tolerance
-# ---------------------------------------------------------------------------
-
-def test_car_listing_is_serialisable_and_returns_a_copy():
-    record = LISTINGS["clean"]
-    listing = CarListing(record)
-    assert isinstance(listing, Serialisable)
-    data = listing.to_dict()
-    assert data == record
-    data["price"] = 1                      # changing the copy...
-    assert listing.price == record["price"]   # ...doesn't change the listing
-
-
-def test_merged_listing_same_as_phase1():
-    listing = LISTINGS["missing_data"]
-    assessment = {"id": "ignored", "platform": "carousell", "accident_history": False,
-                  "service_records": "partial", "num_owners": 3, "car_type": "mpv",
-                  "seats": 7, "reason": "Good family car"}
-    old = logic.merge_assessment(listing, assessment)
-    new = CarListing(listing).merge_assessment(assessment)
-    assert new.to_dict() == old
-
-
-@pytest.mark.parametrize("listing_name", LISTINGS)
-def test_coe_left_months(listing_name):
-    record = LISTINGS[listing_name]
-    assert CarListing(record).coe_left_months == record.get("coe_left_months")
-
-
-@pytest.mark.parametrize("answer", [
-    "A", "B", "C", "D", None, "",
-    "Low risk tolerance (prefer cars with no known issues)",
-    "High risk tolerance (willing to consider cars with potential issues)",
-])
-def test_risk_tolerance_same_as_phase1(answer):
-    answers = {} if answer is None else {"risk_tolerance": answer}
-    expected = logic._answer_value(answers, "risk_tolerance")
-    assert UserPreferences(answers).risk_tolerance == expected
-
-
-
-# ---------------------------------------------------------------------------
-# Step 2 additions: RankCalculator with risk tolerance
-# ---------------------------------------------------------------------------
-
-@pytest.mark.parametrize("tolerance_answer", ["A", "B", "C", "D", None])
-@pytest.mark.parametrize("match_score, risk_score, confidence", [
-    (100, 0, 100), (85.0, 22.5, 90), (62.5, 70, 45), (0, 100, 0), (91.3, 37.5, 75),
-])
-def test_rank_same_as_phase1(tolerance_answer, match_score, risk_score, confidence):
-    answers = {} if tolerance_answer is None else {"risk_tolerance": tolerance_answer}
-    old_final, old_breakdown = logic.rank_score(match_score, risk_score, confidence, answers)
-    new = RankCalculator().rank(match_score, risk_score, confidence,
-                                UserPreferences(answers).risk_tolerance)
-    assert new.final_score == old_final
-    assert new.to_dict() == old_breakdown
-
-
-def test_low_risk_tolerance_prefers_the_safer_car():
-    """Same two cars, opposite winners depending on the user's risk tolerance."""
-    ranker = RankCalculator()
-    good_fit_risky = (95, 60, 100)    # match, risk, confidence
-    poor_fit_safe = (70, 5, 100)
-    low = [ranker.rank(*car, "low").final_score for car in (good_fit_risky, poor_fit_safe)]
-    high = [ranker.rank(*car, "high").final_score for car in (good_fit_risky, poor_fit_safe)]
-    assert low[1] > low[0]     # cautious user: safe car ranks higher
-    assert high[0] > high[1]   # risk-tolerant user: better fit ranks higher
-
-
-
-# ---------------------------------------------------------------------------
-# Step 3 additions: Evaluation outputs the same flat dict as Phase 1
-# ---------------------------------------------------------------------------
-
-def build_evaluation(record, answers, ai_reason, position):
-    """Assemble one Evaluation by hand from the new classes."""
-    listing = CarListing(record)
-    prefs = UserPreferences(answers)
-    match = PreferenceMatcher().match(listing, prefs)
-    risk = RiskAssessor().assess(listing, TODAY)
-    confidence = ConfidenceCalculator().calculate(listing.to_dict())
-    rank_result = RankCalculator().rank(match.score, risk.score, confidence.score,
-                                        prefs.risk_tolerance)
-    insurance = InsuranceAdvisor().recommend(listing)
-    warnings = WarningBuilder().build(match, risk, confidence)
-    evaluation = Evaluation(listing, match, risk, confidence, rank_result,
-                            insurance, warnings, ai_reason)
-    evaluation.set_position(position)
-    return evaluation
-
-
-@pytest.mark.parametrize("tolerance", ["A", "B", "C", None])
-@pytest.mark.parametrize("user_name", USERS)
-@pytest.mark.parametrize("listing_name", LISTINGS)
-def test_evaluation_dict_same_as_phase1(listing_name, user_name, tolerance):
-    record = LISTINGS[listing_name]
-    answers = dict(USERS[user_name])
-    if tolerance:
-        answers["risk_tolerance"] = tolerance
-
-    old = logic.evaluate(record, answers, TODAY)
-    old["insurance"] = logic.recommend_insurance(record)
-    old["insurance"]["reason"] = [reason.replace(" You would bear the cost of damage to your own car.", "")
-                                  for reason in old["insurance"]["reason"]]
-    old["listing"] = dict(record)
-    old["ai_reason"] = "Good match"
-    old["rank"] = 1
-
-    new = build_evaluation(record, answers, "Good match", 1).to_dict()
-    assert new == old
-
-
 def test_evaluation_keeps_its_parts_private():
     evaluation = build_evaluation(LISTINGS["clean"], USERS["typical"], "Good match", 1)
     for name in ["listing", "match", "risk", "confidence", "rank_result", "position"]:
         assert not hasattr(evaluation, name)
     assert evaluation.rank_score == evaluation.to_dict()["rank_score"]
-
-
-
-# ---------------------------------------------------------------------------
-# Step 4 additions: ListingEvaluator (the whole pipeline)
-# ---------------------------------------------------------------------------
-
-def ai_pick(listing_id, reason, **assessment):
-    """One item of the AI's 'recommended' list."""
-    item = {"platform": "sgcarmart", "id": listing_id, "reason": reason,
-            "accident_history": None, "service_records": None, "num_owners": None,
-            "car_type": None, "seats": None}
-    item.update(assessment)
-    return item
-
-
-AI_RESPONSE = {"recommended": [
-    ai_pick("a1", "Clean, well-kept sedan"),
-    ai_pick("b2", "Cheap but needs work"),
-    ai_pick("c3", "Family MPV", accident_history=False, service_records="partial",
-            num_owners=2, car_type="mpv", seats=7),          # AI fills the gaps
-    ai_pick("d4", "Efficient hybrid"),
-    ai_pick("e5", "Roomy electric SUV"),
-    ai_pick("f6", "Nearly new"),
-    ai_pick("not-a-real-id", "The AI made this one up"),    # must be skipped
-]}
-
-
-def phase1_results(answers):
-    old = logic.evaluate_recommendations(AI_RESPONSE, list(LISTINGS.values()), answers, TODAY)
-    for result in old:   # TT shortened this insurance message on purpose
-        result["insurance"]["reason"] = [
-            reason.replace(" You would bear the cost of damage to your own car.", "")
-            for reason in result["insurance"]["reason"]]
-    return old
-
-
-def new_results(answers):
-    evaluations = ListingEvaluator().evaluate_recommendations(
-        AI_RESPONSE, list(LISTINGS.values()), UserPreferences(answers), TODAY)
-    return [evaluation.to_dict() for evaluation in evaluations]
-
-
-@pytest.mark.parametrize("tolerance", ["A", "B", "C", None])
-@pytest.mark.parametrize("user_name", USERS)
-def test_whole_pipeline_same_as_phase1(user_name, tolerance):
-    answers = dict(USERS[user_name])
-    if tolerance:
-        answers["risk_tolerance"] = tolerance
-    assert new_results(answers) == phase1_results(answers)
-
-
-def test_only_top_five_are_kept_and_numbered():
-    results = new_results(USERS["typical"])
-    assert len(results) == ListingEvaluator.MAX_RESULTS == 5
-    assert [r["rank"] for r in results] == [1, 2, 3, 4, 5]
-    scores = [r["rank_score"] for r in results]
-    assert scores == sorted(scores, reverse=True)       # best first
-    assert all(r["id"] != "not-a-real-id" for r in results)
-
-
-def test_ai_assessment_fills_missing_listing_data():
-    evaluations = ListingEvaluator().evaluate_recommendations(
-        {"recommended": [AI_RESPONSE["recommended"][2]]},   # just the "c3" pick
-        list(LISTINGS.values()), UserPreferences({}), TODAY)
-    listing = evaluations[0].to_dict()["listing"]
-    assert listing["seats"] == 7 and listing["car_type"] == "mpv"
-    assert listing["id"] == "c3"                              # id never overwritten
 
 
 def test_evaluator_builds_its_own_parts():
