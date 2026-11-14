@@ -236,3 +236,47 @@ def test_matcher_uses_only_the_checks_it_is_given():
     matcher = PreferenceMatcher([BudgetCheck("Budget", "price")])
     result = matcher.match(CarListing(LISTINGS["risky"]), UserPreferences(USERS["typical"]))
     assert [line["factor"] for line in result.to_dict()["match_breakdown"]] == ["Budget"]
+
+
+
+# ---------------------------------------------------------------------------
+# Step 1 additions: CarListing.to_dict / coe_left_months, UserPreferences.risk_tolerance
+# ---------------------------------------------------------------------------
+
+def test_car_listing_is_serialisable_and_returns_a_copy():
+    record = LISTINGS["clean"]
+    listing = CarListing(record)
+    assert isinstance(listing, Serialisable)
+    data = listing.to_dict()
+    assert data == record
+    data["price"] = 1                      # changing the copy...
+    assert listing.price == record["price"]   # ...doesn't change the listing
+
+
+def test_merged_listing_same_as_phase1():
+    listing = LISTINGS["missing_data"]
+    assessment = {"id": "ignored", "platform": "carousell", "accident_history": False,
+                  "service_records": "partial", "num_owners": 3, "car_type": "mpv",
+                  "seats": 7, "reason": "Good family car"}
+    old = logic.merge_assessment(listing, assessment)
+    new = CarListing(listing).merge_assessment(assessment)
+    assert new.to_dict() == old
+
+
+@pytest.mark.parametrize("listing_name", LISTINGS)
+def test_coe_left_months(listing_name):
+    record = LISTINGS[listing_name]
+    assert CarListing(record).coe_left_months == record.get("coe_left_months")
+
+
+@pytest.mark.parametrize("answer", [
+    "A", "B", "C", "D", None, "",
+    "Low risk tolerance (prefer cars with no known issues)",
+    "High risk tolerance (willing to consider cars with potential issues)",
+])
+def test_risk_tolerance_same_as_phase1(answer):
+    answers = {} if answer is None else {"risk_tolerance": answer}
+    expected = logic._answer_value(answers, "risk_tolerance")
+    assert UserPreferences(answers).risk_tolerance == expected
+
+    

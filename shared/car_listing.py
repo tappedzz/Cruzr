@@ -1,7 +1,9 @@
 from datetime import date, datetime
 
+from logic_layer.serialisable import Serialisable
 
-class CarListing:
+
+class CarListing(Serialisable):
     """One car listing (scraped data, optionally merged with the AI assessment).
 
     Wraps the raw listing dict and exposes cleaned-up, read-only fields, so the
@@ -47,6 +49,10 @@ class CarListing:
     @property
     def model(self) -> str:
         return self.__data.get("model")
+
+    @property
+    def coe_left_months(self) -> int:
+        return self.__data.get("coe_left_months")
 
     # ---- fields that need cleaning up first ----
 
@@ -119,6 +125,10 @@ class CarListing:
                 record[key] = value
         return CarListing(record)
 
+    def to_dict(self) -> dict:
+        """A copy of the raw listing, so callers can't change this object's data."""
+        return dict(self.__data)
+    
     def __reg_date(self) -> date:
         try:
             return datetime.strptime(self.__data.get("reg_date"), self.REG_DATE_FORMAT).date()
