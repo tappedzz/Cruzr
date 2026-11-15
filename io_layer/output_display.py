@@ -38,7 +38,7 @@ class OutputDisplay:
     WIDTH = 68
     SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
     THUMB_COLS = 26       # thumbnail width
-    DETAIL_COLS = 60      # big photo width
+    DETAIL_COLS = 48      # big photo width
 
     def __init__(self):
         mode = os.environ.get("CRUZR_IMAGES")          # None if the user didn't set it
@@ -177,7 +177,9 @@ class OutputDisplay:
         """Display a detailed breakdown for one recommendation."""
 
         self.__show_header(result)
-
+        
+        # self.__show_image(result)
+        
         self.__show_listing(result)
 
         self.__show_match(result)
@@ -192,13 +194,9 @@ class OutputDisplay:
 
         self.__show_insurance(result)
 
-        self.__show_image(result)
 
-    def __show_image(self, result: dict):
-        if self.__renderer:
-            print()
-            image = self.__fetcher.fetch_image(self.__image_url(result))   # already cached from the list
-            self.__renderer.draw(image, self.DETAIL_COLS, indent=4)
+    # def __show_image(self, result: dict):
+
 
     def __show_header(self, result: dict):
         """Rank banner, title, platform, price and listing link."""
@@ -213,18 +211,24 @@ class OutputDisplay:
         print(self.paint("━" * self.WIDTH, "cyan"))
 
         print()
-        print(f"    {self.paint(result['title'], 'bold')}")
 
         price = (
             f"S${result['price']:,.0f}"
             if result["price"] is not None
             else "Price unknown"
         )
+        
+        print(f"    {self.paint(result['title'], 'bold')} | {self.paint(result['platform'], 'cyan')}  |  {self.paint(price, 'bold')}")
 
-        print(f"    {self.paint(result['platform'], 'cyan')}  |  {self.paint(price, 'bold')}")
+        # print(f"    ")
+
+        if self.__renderer:
+            print()
+            image = self.__fetcher.fetch_image(self.__image_url(result))   # already cached from the list
+            self.__renderer.draw(image, self.DETAIL_COLS, indent=4)        
 
         if result.get("url"):
-            print(self.hyperlink(result['url'], "Click here to view "+ self.paint(f"{result['title']}", "bold") + " on " + self.paint(f"{result['platform']}!", "bold")))
+            print(self.hyperlink(result['url'], self.paint(f"View listing on " + result['platform'] + " ↗", "bold")))
 
     def __show_listing(self, result: dict):
         """Make, model, mileage and the other listing fields that are known."""
