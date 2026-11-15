@@ -41,10 +41,14 @@ class OutputDisplay:
     DETAIL_COLS = 60      # big photo width
 
     def __init__(self):
-        mode = os.environ.get("CRUZR_IMAGES", "blocks").lower()
+        mode = os.environ.get("CRUZR_IMAGES")          # None if the user didn't set it
+        if mode is None:
+            mode = "iterm" if sys.platform == "darwin" else "blocks"
+        mode = mode.lower()
+
         if not self.USE_COLOR or shutil.get_terminal_size().columns < 100:
-            mode = "off"                                   # no colour or narrow terminal -> no photos
-        self.__renderer = ImageRenderer.create(mode)       # None when off
+            mode = "off"
+        self.__renderer = ImageRenderer.create(mode)
         self.__fetcher = ImageFetcher() if self.__renderer else None
 
     def __image_url(self, result):
