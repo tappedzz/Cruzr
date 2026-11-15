@@ -42,7 +42,6 @@ class ImageRenderer(ABC):
                 print(" " * indent + line)
         else:
             self._draw_image(image, cols, indent)
-        pass
 
     # ---------- children must fill these in ----------
     @abstractmethod
@@ -164,7 +163,7 @@ class GraphicsRenderer(ImageRenderer):
         img = self._crop_to_aspect(self._prepare(image), ratio)
 
         for line in lines:
-            print(" " * (cols + 2) + line)
+            print(" " * (cols + self.GAP) + line)
         sys.stdout.write(
             "\0337"
             + f"\033[{rows}A"
