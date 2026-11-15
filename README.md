@@ -5,6 +5,24 @@ Purchasing a used car is a daunting process. Buyers in Singapore face hundreds o
 Cruzr is an AI-powered application built to solve this. It narrows hundreds of scrapped Singapore used-car listings to a simple top five, each with a risk score, a confidence score, and plain-language warnings. The app analyses the user’s preferences, matches them against currently listed used cars, and explains why it made each recommendation. This saves time, reduces decision fatigue, and helps buyers make more informed decisions, making the car search simpler and more personalized for both first-time and experienced buyers.
 
 ## Setup
+pip install -r requirements.txt
+
+### Car photos (optional)
+Cruzr shows a photo of each car in the results and details pages. How sharp it looks depends on your terminal:
+
+- **VS Code terminal:** sharp photos. Turn on `terminal.integrated.enableImages` in Settings, then open a new terminal.
+- **iTerm2 / WezTerm:** sharp photos, no setup needed.
+- **Other terminals:** a pixel-style preview.
+
+Photos need a terminal at least 100 columns wide. To choose a mode yourself, set `CRUZR_IMAGES` to `iterm`, `blocks` or `off`:
+
+```bash
+CRUZR_IMAGES=off python main.py            # bash / WSL / macOS
+```
+```powershell
+$env:CRUZR_IMAGES="off"; python main.py    # PowerShell
+```
+With Docker, add `-e CRUZR_IMAGES=iterm` to the `docker run` command.
 
 ### Web scraping (sample data)
 
@@ -24,7 +42,6 @@ This application uses [Openrouter](https://openrouter.ai/) as the LLM API provid
 
 Sign up for an account to get an api key. Copy `.env.example` to `.env`
 and setup accordingly.
-
 
 ### Run
 ```bash
