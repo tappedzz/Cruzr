@@ -2,7 +2,7 @@ import io
 from concurrent.futures import ThreadPoolExecutor
 
 import requests
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, UnidentifiedImageError, ImageOps
 
 class ImageFetcher:
     DEFAULT_TIMEOUT = 5 
@@ -46,8 +46,9 @@ class ImageFetcher:
             if len(image_data) > self.MAX_BYTES:
                 return None
             image = Image.open(io.BytesIO(image_data))
-            image.load()
-            return image.convert("RGB")
+            img = ImageOps.exif_transpose(image)
+            img.load()
+            return img.convert("RGB")
         except (requests.RequestException, UnidentifiedImageError,
                 Image.DecompressionBombError, OSError, ValueError):
             return None
