@@ -185,20 +185,6 @@ class GraphicsRenderer(ImageRenderer):
         # If row is None, keep the picture's own aspect ratio
         pass
 
-class SixelRenderer(GraphicsRenderer):
-    def _encode(self, img, cols, rows):
-        # TODO: width_px = cols * cell_w
-        # TODO: height_px = rows * cell_h, or from the aspect ratio if rows is None
-        # TODO: return self.encode(img.resize((width_px, height_px)))
-        pass
-
-    @staticmethod
-    def encode(rgb_img):
-        # The hardest part: you can copy encode_sixel() from scripts/image_preview.py.
-        # Format: "\033Pq" + '"1;1;W;H' + palette "#i;2;R%;G%;B%" + bands of 6 rows + "\033\\"
-        pass
-
-
 class ItermRenderer(GraphicsRenderer):
     def _encode(self, img, cols, rows):
         img = img.copy()
