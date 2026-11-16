@@ -8,23 +8,28 @@ from data_layer.listing_repository import ListingRepository
 import schemas
 from logic_layer.listing_evaluator import ListingEvaluator
 from logic_layer.match.budget_check import BudgetCheck
+from shared.errors import StartupError
 from shared.user_preferences import UserPreferences
 
 def main():
-    ai_engine = build_engine()
-    data = JsonStore()
-    listings = ListingRepository(data, {
-        "carousell": "data/carousell_listings.json",
-        "sgcarmart": "data/sgcarmart_listings.json",
-    })
-    factory = QuestionFactory(
+    try:
+        output = OutputDisplay()
+        ai_engine = build_engine()
+        data = JsonStore()
+        listings = ListingRepository(data, {
+            "carousell": "data/carousell_listings.json",
+            "sgcarmart": "data/sgcarmart_listings.json",
+        })
+        factory = QuestionFactory(
             valid_brands=listings.get_unique_brands(),
             car_types=schemas.CAR_TYPES,
         )
-    output = OutputDisplay()
-    evaluator = ListingEvaluator()
-    questions = factory.build_all(schemas.USER_INPUT_SCHEMA)
-    inputhandler = InputHandler(OutputDisplay(), questions)
+        evaluator = ListingEvaluator()
+        questions = factory.build_all(schemas.USER_INPUT_SCHEMA)
+        inputhandler = InputHandler(output, questions)
+    except StartupError as exc:
+        print("\n" + output.paint(str(exc), "red"))
+        return
 
 
     while True:

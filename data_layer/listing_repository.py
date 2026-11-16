@@ -13,6 +13,7 @@ from data_layer.listing_normalizer import (
     ListingNormalizer,
     SgcarmartNormalizer,
 )
+from shared.errors import StartupError
 
 
 class ListingRepository:
@@ -44,10 +45,8 @@ class ListingRepository:
         self.__cache: list[dict] | None = None    # listings already loaded this run
 
     def load_listings(self) -> list[dict]:
-        if self.__cache is None:
-            self.__cache = self.__store.load(self.AGGREGATED_PATH)
-        if self.__cache is None:                  # no saved file yet (or unreadable)
-            self.__cache = self.__rebuild_cache()
+        if not self.__cache:
+            self.__cache = self.__read_cache() or self.__rebuild_cache()
         return self.__cache
 
     def get_unique_brands(self) -> list[str]:
@@ -63,12 +62,31 @@ class ListingRepository:
         """Return the listings for which filter_fn(listing) is True."""
         return [listing for listing in self.load_listings() if filter_fn(listing)]
 
+    def __read_cache(self) -> list[dict] | None:
+        """The saved aggregated file, or None when there is nothing usable."""
+        cached = self.__store.load(self.AGGREGATED_PATH)
+        return cached if isinstance(cached, list) and cached else None
+
     def __rebuild_cache(self) -> list[dict]:
         """Build the aggregated listings from the platform files, shuffle them
         and save them so the next run can skip this work."""
         listings = []
         for platform, path in self.__sources.items():
-            listings += self.__normalizers[platform].normalize_all(self.__store.load(path))
+            normalizer = self.__normalizers.get(platform)
+            if normalizer is None:
+                raise StartupError(
+                    f"Unknown listing source '{platform}'. "
+                    f"Known platforms: {', '.join(sorted(self.__normalizers))}."
+                )
+            raws = self.__store.load(path)
+            if isinstance(raws, list):
+                listings += normalizer.normalize_all(raws)
+        if not listings:
+            raise StartupError(
+                "No car listings found. Scrape some first:\n"
+                "  python scripts/scrape_carousell.py 50\n"
+                "  python scripts/scrape_sgcarmart.py 50"
+            )
         random.shuffle(listings)
         self.__store.save(listings, self.AGGREGATED_PATH)
         return listings

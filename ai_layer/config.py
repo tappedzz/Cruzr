@@ -3,6 +3,8 @@ from dataclasses import dataclass
 
 from dotenv import load_dotenv
 
+from shared.errors import StartupError
+
 DEFAULT_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
 DEFAULT_MODEL = "dots-studio/dots-3-note-preview:free"
 DEFAULT_FALLBACK_MODEL = "deepseek/deepseek-v4.1-flash"
@@ -21,8 +23,8 @@ class AIConfig:
         load_dotenv()
         api_key = os.getenv("OPENROUTER_API_KEY")
         if not api_key:
-            raise ValueError(
+            raise StartupError(
                 "OPENROUTER_API_KEY is not set. "
-                "API key is required for Recommendation Service"
+                "Copy .env.example to .env and set OPENROUTER_API_KEY there."
             )
         return cls(api_key=api_key)
