@@ -2,16 +2,20 @@ import json
 import os
 from abc import ABC, abstractmethod
 from typing import Any
+
+from shared.errors import PersistenceError
  
  
 class DataStore(ABC):
 
     @abstractmethod
     def load(self, path: str) -> Any | None:
+        """Return the data in path, or None when it is absent or unreadable."""
         ...
  
     @abstractmethod
-    def save(self, record: Any, path: str) -> tuple[bool, str]:
+    def save(self, record: Any, path: str) -> None:
+        """Write record to path, or raise PersistenceError."""
         ...
  
  
@@ -28,18 +32,18 @@ class JsonStore(DataStore): # store data in json
         except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             return None
  
-    def save(self, record: Any, path: str) -> tuple[bool, str]:
+    def save(self, record: Any, path: str) -> None:
+        """Write record to path atomically, or raise PersistenceError."""
 
         try:
             payload = json.dumps(record, indent=4, ensure_ascii=False).encode("utf-8")
         except (TypeError, ValueError) as e:
-            return False, f"Data cannot be stored as JSON: {e}"
+            raise PersistenceError(f"Data cannot be stored as JSON: {e}") from e
  
         try:
             self.__write_atomic(payload, path)
         except OSError as e:  # permission denied, disk full, path is a folder, ...
-            return False, f"Could not write {path}: {e}"
-        return True, ""
+            raise PersistenceError(f"Could not write {path}: {e}") from e
  
     def __write_atomic(self, payload: bytes, path: str) -> None:
 

@@ -13,7 +13,7 @@ from data_layer.listing_normalizer import (
     ListingNormalizer,
     SgcarmartNormalizer,
 )
-from shared.errors import StartupError
+from shared.errors import PersistenceError, StartupError
 
 
 class ListingRepository:
@@ -88,5 +88,9 @@ class ListingRepository:
                 "  python scripts/scrape_sgcarmart.py 50"
             )
         random.shuffle(listings)
-        self.__store.save(listings, self.AGGREGATED_PATH)
+        try:
+            self.__store.save(listings, self.AGGREGATED_PATH)
+        except PersistenceError:
+            # Fail to cache; simply rebuild when needed
+            pass
         return listings

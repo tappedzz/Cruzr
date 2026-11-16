@@ -1,14 +1,10 @@
 import json
 import requests
 from abc import ABC, abstractmethod
+
+from shared.errors import InvalidAPIKeyError, LLMError
 from .config import AIConfig
 
-
-class LLMError(Exception):
-    """Raised when a completion request fails (network or malformed reply)."""
-
-class InvalidAPIKeyError(LLMError):
-    """Raised when the API key is invalid or missing."""
 
 class LLMClient(ABC):
     """Shared contract for language-model clients.

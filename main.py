@@ -1,4 +1,6 @@
-from ai_layer.client import InvalidAPIKeyError, LLMError
+import os
+import traceback
+
 from ai_layer import build_engine
 from io_layer.questions import QuestionFactory
 from io_layer.inputhandler import InputHandler
@@ -8,18 +10,25 @@ from data_layer.listing_repository import ListingRepository
 import schemas
 from logic_layer.listing_evaluator import ListingEvaluator
 from logic_layer.match.budget_check import BudgetCheck
-from shared.errors import StartupError
+from shared.errors import (
+    AppError,
+    InvalidAPIKeyError,
+    LLMError,
+    PersistenceError,
+    StartupError,
+)
 from shared.user_preferences import UserPreferences
 
 def main():
+    output = OutputDisplay()
     try:
-        output = OutputDisplay()
         ai_engine = build_engine()
         data = JsonStore()
         listings = ListingRepository(data, {
             "carousell": "data/carousell_listings.json",
             "sgcarmart": "data/sgcarmart_listings.json",
         })
+        all_listings = listings.load_listings()
         factory = QuestionFactory(
             valid_brands=listings.get_unique_brands(),
             car_types=schemas.CAR_TYPES,
@@ -50,9 +59,6 @@ def main():
                     break
             continue
 
-        data.save(user_input, data.USER_INPUT_FILE)
-        all_listings = listings.load_listings()
-
         try:
             ai_response = output.run_with_loading(
                 ai_engine.recommend,
@@ -78,7 +84,12 @@ def main():
         )
         results = [evaluation.to_dict() for evaluation in evaluations]
 
-        data.save(results, data.DATA_FILE)
+        try:
+            data.save(results, data.DATA_FILE)
+        except PersistenceError as exc:
+            print("\n" + output.paint(
+                f"Failed to save: {exc}", "yellow"
+            ))
         choice = inputhandler.recommendation_menu(results)
         if choice != "restart":
             break
@@ -86,30 +97,9 @@ def main():
     print("\n" + output.paint("Thank You for Cruzing with us! Goodbye!", "yellow"))
 
 
-def debug(): # use this to test for visuals . Remove after main() has implemented the necessary changes 
-    import schemas
-    import data_manager as data
-    from io_layer.questions import QuestionFactory
-    from io_layer.inputhandler import InputHandler
-    from io_layer.output_display import OutputDisplay
-    listings = data.load_listings()
-    factory = QuestionFactory(
-            valid_brands=data.get_unique_brands(listings),
-            car_types=schemas.CAR_TYPES,
-        )
-    questions = factory.build_all(schemas.USER_INPUT_SCHEMA)
-    # print(InputHandler(OutputDisplay(), questions).collect_input())
-    previous = data.load(JsonStore.DATA_FILE)
-    output = OutputDisplay()
-    input = InputHandler(OutputDisplay(), questions)
-    test = input.recommendation_menu(previous)
-
-
-
 if __name__ == "__main__":
     output = OutputDisplay()
     try:
-        # debug()
         main()
     except (KeyboardInterrupt, EOFError):
         print(
@@ -119,3 +109,16 @@ if __name__ == "__main__":
                 "yellow"
             )
         )
+    except AppError as exc:
+        print("\n" + output.paint(str(exc), "red"), flush=True)
+        raise SystemExit(1)
+    except Exception as exc:
+        print("\n" + output.paint(
+            f"Something went wrong: {type(exc).__name__}: {exc}", "red"
+        ), flush=True)
+        print(output.paint(
+            "  Run again with CRUZR_DEBUG=1 to see the full traceback.", "dim"
+        ), flush=True)
+        if os.getenv("CRUZR_DEBUG"):
+            traceback.print_exc()
+        raise SystemExit(1)

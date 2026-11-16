@@ -1,7 +1,18 @@
-class StartupError(Exception):
-    """Something the user must fix before the app is able to run.
+class AppError(Exception):
+    """A failure reported to the user."""
 
-    Raised while main() wires the app together:
-      - a missing API key (AIConfig.from_env)
-      - no scraped listings to recommend from (ListingRepository)
-    """
+
+class StartupError(AppError):
+    """The user has to fix their setup before the app can run."""
+
+
+class PersistenceError(AppError):
+    """A record could not be saved."""
+
+
+class LLMError(AppError):
+    """The AI provider did not produce a usable completion."""
+
+
+class InvalidAPIKeyError(LLMError):
+    """The provider rejected the API key (HTTP 401)."""
