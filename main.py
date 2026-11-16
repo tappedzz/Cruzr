@@ -66,14 +66,15 @@ def main():
                 BudgetCheck.filter_over_budget(all_listings, user_input.get("budget")),
             )
         except InvalidAPIKeyError as exc:
-            print("\n" + output.paint(str(exc), "red"))
-            break
-        except LLMError as exc:
-            print("\n" + output.paint(f"AI request failed: {exc}", "red"))
-            break
-        except ValueError as exc:
+            print("\n" + output.paint(f"{exc}. Please ensure a valid API key to use "
+                "AI recommendation engine."                      
+                , "red"))
+            continue # allow user to load existing recommendations; instead of exit
+        except (LLMError, ValueError) as exc:
             print("\n" + output.paint(
-                f"AI returned an unusable response: {exc}", "red"
+                f"{exc}. AI functionality is unavailable right now; "
+                "you can load existing recommendations, or try searching again.",
+                "red",
             ))
             continue
 
