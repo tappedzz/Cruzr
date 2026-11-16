@@ -1,6 +1,5 @@
 from logic_layer.match.penalty_result import PenaltyResult
 from logic_layer.match.preference_check import PreferenceCheck
-from shared.car_listing import CarListing
 
 
 class BudgetCheck(PreferenceCheck):
@@ -28,12 +27,12 @@ class BudgetCheck(PreferenceCheck):
         return PenaltyResult(self._name, penalty, flag, None, True)
 
     @staticmethod
-    def filter_over_budget(listings: list[CarListing], budget: float) -> list[CarListing]:
+    def filter_over_budget(listings: list[dict], budget: float) -> list[dict]:
         """Drop listings priced more than FILTER_TOLERANCE_PCT above the budget.
         Listings with an unknown price are kept."""
         if not budget:
             return listings
         limit = budget * (100 + BudgetCheck.FILTER_TOLERANCE_PCT) / 100
         return [listing for listing in listings
-                if listing.price is None or listing.price <= limit]
+                if listing.get("price") is None or listing.get("price") <= limit]
 

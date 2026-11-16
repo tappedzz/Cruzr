@@ -1,6 +1,3 @@
-from logic_layer.match.budget_check import BudgetCheck
-from shared.car_listing import CarListing
-
 DEFAULT_PROMPT_LISTING_FIELDS = [
     "id", "platform", "title", "make", "model", "car_type", "price",
     "mileage_km", "reg_date", "coe_left_months",
@@ -25,10 +22,9 @@ class ListingFormatter:
         self.fields = fields if fields is not None else DEFAULT_PROMPT_LISTING_FIELDS
         self.description_max_len = description_max_len
 
-    def format(self, listings: list[dict], budget: float | None = None) -> str:
-        """Format listings, dropping those over budget first."""
-        filtered = self._filter_over_budget(listings, budget)
-        return "\n".join(self._format_listing(listing) for listing in filtered)
+    def format(self, listings: list[dict]) -> str:
+        """Format every listing as one line of the prompt's listing block."""
+        return "\n".join(self._format_listing(listing) for listing in listings)
 
     def _format_listing(self, listing: dict) -> str:
         parts = []
@@ -50,8 +46,3 @@ class ListingFormatter:
             parts.append(f"description={desc}")
 
         return "; ".join(parts)
-
-    @staticmethod
-    def _filter_over_budget(listings: list[dict], budget: float | None) -> list[dict]:
-        kept = BudgetCheck.filter_over_budget([CarListing(l) for l in listings], budget)
-        return [listing.to_dict() for listing in kept]

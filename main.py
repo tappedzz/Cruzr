@@ -7,6 +7,7 @@ from data_layer.datastore import JsonStore
 from data_layer.listing_repository import ListingRepository
 import schemas
 from logic_layer.listing_evaluator import ListingEvaluator
+from logic_layer.match.budget_check import BudgetCheck
 from shared.user_preferences import UserPreferences
 
 def main():
@@ -45,12 +46,13 @@ def main():
             continue
 
         data.save(user_input, data.USER_INPUT_FILE)
+        all_listings = listings.load_listings()
 
         try:
             ai_response = output.run_with_loading(
                 ai_engine.recommend,
                 user_input,
-                listings.load_listings()
+                BudgetCheck.filter_over_budget(all_listings, user_input.get("budget")),
             )
         except InvalidAPIKeyError as exc:
             print("\n" + output.paint(str(exc), "red"))
@@ -66,7 +68,7 @@ def main():
 
         evaluations = evaluator.evaluate_recommendations(
             ai_response,
-            listings.load_listings(),
+            all_listings,
             UserPreferences(user_input)
         )
         results = [evaluation.to_dict() for evaluation in evaluations]

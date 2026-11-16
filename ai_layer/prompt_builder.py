@@ -18,8 +18,7 @@ ASSESSMENT_INSTRUCTIONS_TEMPLATE = (
 class PromptBuilder:
     """Assemble a prompt from user preferences and formatted listings.
 
-    Depends on a ListingFormatter for the listing block and a budget-filter
-    callable so the AI layer owns no business rules.
+    Depends on a ListingFormatter for the listing block.
 
     Single Responsibility: this class turns preferences and formatted
     listings into prompt text. ListingFormatter owns the listing representation
@@ -27,9 +26,8 @@ class PromptBuilder:
     changing this class's prompt assembly.
     """
 
-    def __init__(self, formatter, budget_filter=None):
+    def __init__(self, formatter):
         self.formatter = formatter
-        self.budget_filter = budget_filter or self._default_budget_filter
 
     def build(self, user_input: dict, listings: list[dict]) -> str:
         car_types = ", ".join(user_input["car_type"])
@@ -40,7 +38,7 @@ class PromptBuilder:
             + instructions
             + self._user_prefs(user_input)
             + f"\n\n== AVAILABLE LISTINGS ==\n "
-              f"{self.formatter.format(listings, self.budget_filter(user_input))}\n\n"
+              f"{self.formatter.format(listings)}\n\n"
             + "== END OF LISTINGS =="
         )
         return prompt
@@ -60,8 +58,3 @@ class PromptBuilder:
             f"Preferred brand: {user_input['brand'] or 'none'}\n"
             f"Other preferences: {user_input['preferences']}\n"
         )
-
-    @staticmethod
-    def _default_budget_filter(user_input: dict) -> float | None:
-        """Return the budget from user input, or None if missing."""
-        return user_input.get("budget")

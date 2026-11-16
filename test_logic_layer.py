@@ -257,8 +257,8 @@ def test_risk_category_boundaries(score, category):
     (100_000.0, ["a1", "b2", "c3", "d4", "e5"]),
 ])
 def test_filter_over_budget(budget, kept_ids):
-    listings = [CarListing(record) for record in LISTINGS.values()]
-    assert [listing.id for listing in BudgetCheck.filter_over_budget(listings, budget)] == kept_ids
+    listings = list(LISTINGS.values())
+    assert [listing["id"] for listing in BudgetCheck.filter_over_budget(listings, budget)] == kept_ids
 
 
 # ---- shared data classes --------------------------------------------------
