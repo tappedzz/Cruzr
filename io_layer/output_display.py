@@ -5,6 +5,7 @@ import textwrap
 import threading
 import time
 import shutil
+from collections.abc import Callable
 from io_layer.image_fetcher import ImageFetcher
 from io_layer.image_renderer import ImageRenderer
 
@@ -51,7 +52,7 @@ class OutputDisplay:
         self.__renderer = ImageRenderer.create(mode)
         self.__fetcher = ImageFetcher() if self.__renderer else None
 
-    def __image_url(self, result):
+    def __image_url(self, result: dict) -> str | None:
         listing = result.get("listing") or {}
         return result.get("image_url") or listing.get("image_url")
 
@@ -60,20 +61,20 @@ class OutputDisplay:
     # ------------------------------------------------------------------
 
     #refer to validate_input on how to use
-    def hyperlink(self, url, text):
+    def hyperlink(self, url: str, text: str) -> str:
             return f"    \033]8;;{url}\033\\{text}\033]8;;\033\\"
 
-    def paint(self, text, *styles):
+    def paint(self, text: object, *styles: str) -> str:
         if not self.USE_COLOR:
             return str(text)
         codes = ";".join(self.STYLES[s] for s in styles)
         return f"\033[{codes}m{text}\033[0m"
 
-    def bar(self, value, color, width=20):
+    def bar(self, value: float, color: str, width: int = 20) -> str:
         filled = round(width * max(0, min(value, 100)) / 100)
         return self.paint("█" * filled, color) + self.paint("░" * (width - filled), "dim")
 
-    def __importance_color(self, weight):
+    def __importance_color(self, weight: float) -> tuple[str, str]:
         if weight >=15:
             return "High", "red"
         if weight >=10:
@@ -109,7 +110,7 @@ class OutputDisplay:
         print("  " + self.paint("AI-powered used car recommendations", "bold"))
         print("  " + self.paint("Answer a few questions and we'll shortlist the best listings for you.", "dim"))
 
-    def print_section_header(self, title, color="cyan"):
+    def print_section_header(self, title: str, color: str = "cyan"):
         """Print a styled section header matching the recommendation display."""
         label = f" {title} "
         linelength = self.WIDTH * 9//10
@@ -122,7 +123,7 @@ class OutputDisplay:
         # print(paint(f"  {title}", "bold", "cyan"))
         # print(paint("=" * WIDTH, "cyan"))
 
-    def print_question_header(self, question_num, total_questions):
+    def print_question_header(self, question_num: int, total_questions: int):
         """Print the question number/progress indicator."""
         bar_width=30
         filled = round(bar_width * question_num / total_questions)
@@ -136,7 +137,7 @@ class OutputDisplay:
 
         print(self.paint("  " + "-" * (self.WIDTH - 2), "dim"))
 
-    def print_choices(self, choices, compact=False):
+    def print_choices(self, choices: dict, compact: bool = False):
         """Print choices in a clean format matching the rest of the UI."""
         if compact:
             items = [
@@ -160,7 +161,7 @@ class OutputDisplay:
                     + f" {value}"
                 )
 
-    def print_input_error(self, message):
+    def print_input_error(self, message: str):
         """Print a consistently styled validation error."""
         print(
             self.paint(
@@ -173,7 +174,7 @@ class OutputDisplay:
     # Recommendations
     # ------------------------------------------------------------------
 
-    def display_recommendation_details(self, result):
+    def display_recommendation_details(self, result: dict):
         """Display a detailed breakdown for one recommendation."""
 
         self.__show_header(result)
@@ -478,7 +479,7 @@ class OutputDisplay:
         )
 
 
-    def __card_lines(self, result):
+    def __card_lines(self, result: dict) -> list[str]:
         price = (f"S${result['price']:,.0f}" if result["price"] is not None else "Price unknown")
         edge = self.paint("│", "dim")
         badge_color = "yellow" if result["rank"] == 1 else "cyan"
@@ -506,10 +507,10 @@ class OutputDisplay:
         return lines
 
     
-    def colored(self):
+    def colored(self) -> str:
         return "  " + self.paint(">", "bold", "cyan") + " "
     
-    def display(self, results):
+    def display(self, results: list[dict]):
         """Display recommendation summary with bars and allow detail selection."""
 
         if not results:
@@ -589,11 +590,11 @@ class OutputDisplay:
     # Debugging and loading spinner
     # ------------------------------------------------------------------
 
-    def print_json(self, c):
+    def print_json(self, c: object):
         """Pretty print json for debugging"""
         print(json.dumps(c, indent=4, ensure_ascii=False)) #formatted such that ℄ doesnt appear
 
-    def run_with_loading(self, function, *args, **kwargs):
+    def run_with_loading(self, function: Callable, *args, **kwargs):
         """Run a function in the background while showing a spinner.
         The main thread only animates, so Ctrl+C works immediately."""
         outcome = {}
