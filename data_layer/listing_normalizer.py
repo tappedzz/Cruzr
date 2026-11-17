@@ -164,11 +164,12 @@ class SgcarmartNormalizer(ListingNormalizer):
     def __init__(self):
         super().__init__("sgcarmart", PLATFORM_FIELD_MAP["sgcarmart"])
 
-    def _build_description(self, raw: dict) -> str | None:
+    def _build_description(self, raw: dict) -> str:
         """Append sgcarmart's features and accessories to the description."""
         return " ".join(part for part in (
             raw.get("description"), raw.get("features"), raw.get("accessories")
         ) if part)
+
     def _image_url(self, raw: dict) -> str | None:
         url = raw.get("image")
         return None if self._is_missing(url) else url 
