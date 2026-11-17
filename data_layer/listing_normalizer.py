@@ -16,17 +16,7 @@ from schemas import PLATFORM_FIELD_MAP     # the children use it to know their f
 
 
 class ListingNormalizer(ABC):
-    """Turns one raw web-scraped listing into the standard listing shape.
 
-    S - Single Responsibility: one job, raw listing in, standard listing out.
-        It never loads or saves anything. The protected helpers (_to_number,
-        _parse_coe_months, ...) all serve that one job.
-    O - Open/Closed: each platform's quirks live in its own subclass instead of
-        an `if platform == ...` branch. A new platform = a new subclass; this
-        class and the existing subclasses are not edited.
-    L - Liskov Substitution: every subclass returns the same listing shape, so
-        ListingRepository uses any of them the same way.
-    """
 
     def __init__(self, platform: str, field_map: dict):
         self._platform = platform
@@ -155,12 +145,7 @@ class ListingNormalizer(ABC):
 
 
 class CarousellNormalizer(ListingNormalizer):
-    """Inherits ListingNormalizer (UML: inheritance arrow).
 
-    O - Open/Closed: Carousell's rule lives here, so the base class has no
-        `if platform == "carousell"` branch.
-    L - Liskov Substitution: used anywhere a ListingNormalizer is expected.
-    """
 
     def __init__(self):
         super().__init__("carousell", PLATFORM_FIELD_MAP["carousell"])
@@ -174,11 +159,7 @@ class CarousellNormalizer(ListingNormalizer):
 
 
 class SgcarmartNormalizer(ListingNormalizer):
-    """Inherits ListingNormalizer (UML: inheritance arrow).
 
-    O - Open/Closed: sgcarmart's rule lives here, not in an if-branch elsewhere.
-    L - Liskov Substitution: used anywhere a ListingNormalizer is expected.
-    """
 
     def __init__(self):
         super().__init__("sgcarmart", PLATFORM_FIELD_MAP["sgcarmart"])

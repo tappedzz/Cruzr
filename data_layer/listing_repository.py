@@ -17,21 +17,6 @@ from shared.errors import PersistenceError, StartupError
 
 
 class ListingRepository:
-    """Gives the app the car listings: from the saved aggregated file if it
-    exists, otherwise built from the platform files and then saved.
-
-    S - Single Responsibility: only decides where listings come from and answers
-        simple questions about them. Reading files is the DataStore's job and
-        cleaning one listing is the normalizer's job.
-    D - Dependency Inversion: the store is handed in (UML aggregation, "store 1")
-        and used only through the DataStore interface. The app decides whether it
-        is JSON, a database, or a fake for tests.
-    O - Open/Closed: platform differences are inside the normalizer subclasses,
-        so there is no `if platform == ...` here. A new platform is a new
-        subclass plus one entry in __normalizers below.
-    Composition (UML filled diamond, "normalizers 1..*"): this class creates and
-        owns its normalizers, so they live and die with it.
-    """
 
     AGGREGATED_PATH = "data/aggregated_listings.json"
 
