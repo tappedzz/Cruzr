@@ -49,9 +49,9 @@ class NumberQuestion(Question):
     SRP: this class only checks the range and int/float. Reading the text
     is NumberParser's job."""
  
-    def __init__(self, *args, min_value=None, max_value=None, as_int=False,
+    def __init__(self, min_value=None, max_value=None, as_int=False,
                  parser=None, **kwargs):
-        super().__init__(*args, **kwargs)
+        super().__init__(**kwargs)
         # DIP: the parser can be injected; the default is only a convenience.
         self._parser = parser or NumberParser()
         self.min_value = min_value
@@ -78,8 +78,8 @@ class NumberQuestion(Question):
 class MultiChoiceQuestion(Question):
     #Pick A,B,C type of questions
  
-    def __init__(self, *args, allowed_values=None, unknown_message=None, **kwargs):
-        super().__init__(*args, **kwargs)
+    def __init__(self, allowed_values=None, unknown_message=None, **kwargs):
+        super().__init__(**kwargs)
         self.allowed_values = allowed_values        # None = accept anything
         self.unknown_message = unknown_message or "Unknown option: {invalid}."
  
@@ -103,8 +103,8 @@ class MultiChoiceQuestion(Question):
 class BrandQuestion(Question):
     #use brands that are scrapped
  
-    def __init__(self, *args, valid_brands=(), **kwargs):
-        super().__init__(*args, **kwargs)
+    def __init__(self, valid_brands=(), **kwargs):
+        super().__init__(**kwargs)
         # DIP: the brand list is handed in, this class never loads data itself.
         self._valid_brands = {b.lower() for b in valid_brands}
  
