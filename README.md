@@ -22,8 +22,13 @@ CRUZR_IMAGES=off python main.py            # bash / WSL / macOS
 ```powershell
 $env:CRUZR_IMAGES="off"; python main.py    # PowerShell
 ```
-With Docker, add `-e CRUZR_IMAGES=iterm` to the `docker run` command.
+With Docker, the container can't see which terminal you're using, so pass it in with `-e TERM_PROGRAM`:
 
+```bash
+docker run --rm -it --env-file .env -e TERM_PROGRAM -v "$(pwd)/data:/app/data" inf1103-project
+```
+
+Or force a mode with `-e CRUZR_IMAGES=iterm`.
 ### Web scraping (sample data)
 
 To get 50 most recent listings from each site
