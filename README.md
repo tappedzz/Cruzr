@@ -28,6 +28,10 @@ With Docker, the container can't see which terminal you're using, so pass it in 
 docker run --rm -it --env-file .env -e CRUZR_IMAGES=iterm -v "$(pwd)/data:/app/data" inf1103-project
 ```
 
+```bash
+docker run --rm inf1103-project python -m pytest test_logic_layer.py -v
+```
+
 Or force a mode with `-e CRUZR_IMAGES=iterm`.
 ### Web scraping (sample data)
 
@@ -52,3 +56,4 @@ and setup accordingly.
 ```bash
 docker run --rm -it --env-file .env -v "$(pwd)/data:/app/data" inf1103-project
 ```
+
