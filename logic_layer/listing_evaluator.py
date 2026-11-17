@@ -41,18 +41,28 @@ class ListingEvaluator:
         return Evaluation(listing, match, risk, confidence, rank_result,
                           insurance, warnings, ai_reason)
 
-    def evaluate_recommendations(self, ai_response: dict, listings: list[dict],
+    def evaluate_recommendations(self, ai_response: dict, listings: list,
                                  prefs: UserPreferences, today: date = None) -> list[Evaluation]:
-        """Evaluate every listing the AI recommended, best first, top MAX_RESULTS only."""
-        by_id = {listing["id"]: listing for listing in listings}
+        """Evaluate every listing the AI recommended, best first, top MAX_RESULTS only.
+
+        Accepts either raw listing dicts (from the Data Layer) or CarListing objects
+        (from callers that already have domain objects), so the boundary conversion
+        lives here — the Logic Layer owns the domain model, not the caller.
+        """
+        by_id = {self.__as_listing(entry).id: self.__as_listing(entry) for entry in listings}
         evaluations = []
         for item in ai_response.get("recommended", []):
-            record = by_id.get(item["id"])
-            if record is None:
+            listing = by_id.get(item["id"])
+            if listing is None:
                 continue   # the AI named a listing we don't have; skip it
-            listing = CarListing(record).merge_assessment(item)
-            evaluations.append(self.evaluate(listing, prefs, today, item["reason"]))
+            enriched = listing.merge_assessment(item)
+            evaluations.append(self.evaluate(enriched, prefs, today, item["reason"]))
         return self.__rank_all(evaluations)
+
+    @staticmethod
+    def __as_listing(entry) -> CarListing:
+        """Coerce a raw dict to a CarListing; pass an existing CarListing through."""
+        return entry if isinstance(entry, CarListing) else CarListing(entry)
 
     def __rank_all(self, evaluations: list[Evaluation]) -> list[Evaluation]:
         """Sort best first, keep the top MAX_RESULTS and number them 1, 2, 3..."""
