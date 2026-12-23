@@ -4,6 +4,10 @@ Purchasing a used car is a daunting process. Buyers in Singapore face hundreds o
 
 Cruzr is an AI-powered application built to solve this. It narrows hundreds of scrapped Singapore used-car listings to a simple top five, each with a risk score, a confidence score, and plain-language warnings. The app analyses the user’s preferences, matches them against currently listed used cars, and explains why it made each recommendation. This saves time, reduces decision fatigue, and helps buyers make more informed decisions, making the car search simpler and more personalized for both first-time and experienced buyers.
 
+## My contribution
+
+Cruzr is a 6-person SIT team project. I ([@tappedzz](https://github.com/tappedzz)) built the output layer, including the results and details screens, and the in-terminal car photos with parallel image downloads and caching.
+
 ## Setup
 pip install -r requirements.txt
 
